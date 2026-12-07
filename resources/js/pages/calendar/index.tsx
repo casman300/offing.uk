@@ -1,7 +1,8 @@
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
 import AppLayout from '@/layouts/app-layout';
-import { BIRTHDAYS, type CalendarSummary, type OccurrenceData } from '@/lib/calendar';
+import { Input } from '@/components/ui/input';
+import { BIRTHDAYS, type CalendarSummary, type OccurrenceData, whenText } from '@/lib/calendar';
 import calendarRoutes from '@/routes/calendar';
 import peopleRoutes from '@/routes/people';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -12,8 +13,8 @@ import listPlugin from '@fullcalendar/list';
 import FullCalendar from '@fullcalendar/react';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { EyeOff, Lock, Plus, Repeat, RotateCcw, Settings2 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { EyeOff, Lock, Plus, Repeat, RotateCcw, Search, Settings2, X } from 'lucide-react';
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Calendar', href: '/calendar' }];
 
@@ -65,6 +66,83 @@ function initialState(now: string): { view: ViewKey; date: string } {
         view: view && view in VIEWS ? (view as ViewKey) : narrow ? 'agenda' : 'month',
         date: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : now.slice(0, 10),
     };
+}
+
+interface SearchQuery {
+    q: string;
+    from: string;
+    to: string;
+}
+
+interface SearchResults {
+    query: SearchQuery;
+    items: (OccurrenceData & { calendar: string | null })[];
+    more: number;
+    from: string;
+    to: string;
+}
+
+/** A search from ?q=, ?from= and ?to=, so a reload or the back button keeps it. */
+function initialSearch(): SearchQuery {
+    const params = new URLSearchParams(window.location.search);
+    return { q: params.get('q') ?? '', from: params.get('from') ?? '', to: params.get('to') ?? '' };
+}
+
+function writeSearch(query: SearchQuery | null) {
+    const url = new URL(window.location.href);
+    for (const key of ['q', 'from', 'to'] as const) {
+        const value = query?.[key] ?? '';
+        if (value) url.searchParams.set(key, value);
+        else url.searchParams.delete(key);
+    }
+    window.history.replaceState(window.history.state, '', url);
+}
+
+const shortDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+/** The search's matches, newest last — each a link to the event (the date clicked, for a series). */
+function SearchResultsList({ results, onOpen }: { results: SearchResults; onOpen: (item: OccurrenceData) => void }) {
+    const range = `${shortDate.format(new Date(`${results.from}T00:00:00Z`))} – ${shortDate.format(new Date(`${results.to}T00:00:00Z`))}`;
+    const what = results.query.q ? `matching “${results.query.q}”` : '';
+
+    return (
+        <section aria-label="Search results" className="flex flex-col gap-2">
+            <p className="text-muted-foreground text-sm" role="status">
+                {results.items.length === 0
+                    ? `No events ${what} between ${range}.`
+                    : `${results.items.length + results.more} ${results.items.length + results.more === 1 ? 'event' : 'events'} ${what}, ${range}.`}
+            </p>
+            {results.items.length > 0 && (
+                <ul className="divide-y rounded-lg border">
+                    {results.items.map((item) => (
+                        <li key={item.id}>
+                            <button
+                                type="button"
+                                disabled={item.event_id === null}
+                                onClick={() => onOpen(item)}
+                                className="hover:bg-accent flex w-full items-start gap-3 px-4 py-3 text-left disabled:cursor-default disabled:hover:bg-transparent"
+                            >
+                                <span className="mt-1.5 size-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.colour }} />
+                                <span className="flex min-w-0 flex-col">
+                                    <span className="flex items-center gap-1.5 font-medium">
+                                        {item.title}
+                                        {item.private && !item.busy_block && <Lock className="size-3" aria-label="Private" />}
+                                        {item.recurring && <Repeat className="size-3" aria-label="Repeats" />}
+                                    </span>
+                                    <span className="text-muted-foreground text-sm">
+                                        {whenText(item.start, item.end, item.all_day)}
+                                        {item.location && ` · ${item.location}`}
+                                        {item.calendar && ` · ${item.calendar}`}
+                                    </span>
+                                </span>
+                            </button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {results.more > 0 && <p className="text-muted-foreground text-sm">…and {results.more} more. Add words or narrow the dates to see them.</p>}
+        </section>
+    );
 }
 
 function EventContent({ arg }: { arg: EventContentArg }) {
@@ -227,6 +305,62 @@ export default function CalendarIndex({
         else sendMove(move, 'one');
     };
 
+    // Search: words and/or dates; the results replace the calendar until cleared.
+    const [query, setQuery] = useState<SearchQuery>(() => initialSearch());
+    const [results, setResults] = useState<SearchResults | null>(null);
+    const [searching, setSearching] = useState(false);
+    const [searchError, setSearchError] = useState<string | null>(null);
+
+    const runSearch = useCallback((next: SearchQuery) => {
+        if (!next.q.trim() && !next.from && !next.to) return;
+        setSearching(true);
+        setSearchError(null);
+        const params: Record<string, string> = {};
+        if (next.q.trim()) params.q = next.q.trim();
+        if (next.from) params.from = next.from;
+        if (next.to) params.to = next.to;
+        fetch(calendarRoutes.search.url({ query: params }), { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+            .then(async (response) => {
+                if (!response.ok) {
+                    const body = (await response.json().catch(() => null)) as { message?: string } | null;
+                    throw new Error(body?.message ?? 'That search didn’t work.');
+                }
+                return response.json() as Promise<Omit<SearchResults, 'query'>>;
+            })
+            .then((data) => {
+                setResults({ ...data, query: next });
+                writeSearch(next);
+            })
+            .catch((error: Error) => setSearchError(error.message))
+            .finally(() => setSearching(false));
+    }, []);
+
+    useEffect(() => {
+        runSearch(initialSearch());
+    }, [runSearch]);
+
+    // The calendar can't measure itself while hidden: re-measure when it's back.
+    useEffect(() => {
+        if (!results) ref.current?.getApi().updateSize();
+    }, [results]);
+
+    const submitSearch = (e: FormEvent) => {
+        e.preventDefault();
+        runSearch(query);
+    };
+
+    const clearSearch = () => {
+        setQuery({ q: '', from: '', to: '' });
+        setResults(null);
+        setSearchError(null);
+        writeSearch(null);
+    };
+
+    const openResult = (item: OccurrenceData) => {
+        if (item.event_id === null) return;
+        router.visit(calendarRoutes.events.show.url(item.event_id, { query: item.recurring ? { at: item.occurrence } : {} }));
+    };
+
     const changeView = (key: ViewKey) => ref.current?.getApi().changeView(VIEWS[key]);
 
     const plugins = useMemo(() => [dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin], []);
@@ -296,7 +430,42 @@ export default function CalendarIndex({
                     </div>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <form role="search" onSubmit={submitSearch} className="flex flex-wrap items-end gap-2">
+                    <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm">
+                        <span className="sr-only">Search events</span>
+                        <Input
+                            type="search"
+                            value={query.q}
+                            maxLength={100}
+                            placeholder="Search events: title, place or notes"
+                            onChange={(e) => setQuery({ ...query, q: e.target.value })}
+                        />
+                    </label>
+                    <label className="flex flex-col gap-1 text-sm">
+                        <span className="text-muted-foreground text-xs">From</span>
+                        <Input type="date" value={query.from} onChange={(e) => setQuery({ ...query, from: e.target.value })} />
+                    </label>
+                    <label className="flex flex-col gap-1 text-sm">
+                        <span className="text-muted-foreground text-xs">To</span>
+                        <Input type="date" value={query.to} min={query.from || undefined} onChange={(e) => setQuery({ ...query, to: e.target.value })} />
+                    </label>
+                    <Button type="submit" variant="outline" disabled={searching || (!query.q.trim() && !query.from && !query.to)}>
+                        <Search /> Search
+                    </Button>
+                    {(results || searchError) && (
+                        <Button type="button" variant="ghost" onClick={clearSearch}>
+                            <X /> Back to calendar
+                        </Button>
+                    )}
+                </form>
+                {searchError && (
+                    <p role="alert" className="text-destructive text-sm">
+                        {searchError}
+                    </p>
+                )}
+                {results && <SearchResultsList results={results} onOpen={openResult} />}
+
+                <div className={results ? 'hidden' : 'flex flex-wrap items-center justify-between gap-2'}>
                     <div className="flex items-center gap-1">
                         <Button variant="outline" size="sm" onClick={() => ref.current?.getApi().prev()} aria-label="Previous">
                             ‹
@@ -323,7 +492,7 @@ export default function CalendarIndex({
                     </div>
                 </div>
 
-                <div className="offing-calendar">
+                <div className={results ? 'hidden' : 'offing-calendar'}>
                     <FullCalendar
                         ref={ref}
                         plugins={plugins}

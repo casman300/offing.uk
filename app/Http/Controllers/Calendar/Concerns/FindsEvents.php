@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Calendar\Concerns;
 use App\Models\Calendar;
 use App\Models\Event;
 use App\Models\User;
+use App\Support\Calendar\Agenda;
 
 /**
  * A calendar or event you can't see is a 404, never a 403 that confirms it
@@ -31,8 +32,8 @@ trait FindsEvents
 
     protected function viewableEvent(User $user, int $id, bool $withTrashed = false): Event
     {
-        $event = Event::query()->when($withTrashed, fn ($q) => $q->withTrashed())->with('calendar')->findOrFail($id);
-        abort_unless($event->calendar !== null && $event->calendar->viewableBy($user) && $event->detailsVisibleTo($user), 404);
+        $event = Agenda::visibleEvent($user, $id, withTrashed: $withTrashed);
+        abort_if($event === null || $event->calendar === null, 404);
 
         return $event;
     }

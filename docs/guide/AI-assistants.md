@@ -27,14 +27,15 @@ When you connect, you choose one of these:
 - **Read and add new** (the default): it can also add new things, such as a person or a chore you've done.
 - **Read, add and change**: it can also change or remove things that are already there.
 
-You also choose whether it sees your **private events**. If you leave this off, it sees them only as "busy", the same as your partner would.
+You also choose whether it sees your **private events**. If you leave this off, it sees them only as "busy", the same as your partner would, and private events you've marked as free don't show up at all. It can't search for them, change them or delete them either. Someone else's private event is always just "busy", whatever you choose.
 
 If you use [Barometer](Barometer.md), there's a separate switch for it, off unless you turn it on. You can change it later in **Settings → AI assistants**.
 
 At the moment an assistant can:
 
-- **Read a briefing**: your birthdays coming up, your people, your crews and your Shipshape chores.
-- **Look things up**: search by name or words, see what's due or whose birthday falls between two dates, or get everything about one person, crew or chore.
+- **Read a briefing**: your calendars and what's on today and over the next week, your birthdays coming up, your people, your crews and your Shipshape chores.
+- **Look things up**: search by name or words, see what's on, what's due or whose birthday falls between two dates, or get everything about one event, person, crew, calendar or chore.
+- **Add events**, once you have the calendar ("put the dentist in for Tuesday at 9", "football every Wednesday at 6 for six weeks"). It uses your own calendar unless you say which. Changing an event needs **Read, add and change**. That covers the whole event, or just one date of a repeating one ("move this Sunday's swim to 9"). It can also delete an event or one date, and undo that. Events added by an assistant are on your calendar like any other.
 - **Add or update people** in your own address book, birthdays included ("add Sue, her birthday's 25 October"). Changing someone already there needs **Read, add and change**. Deleting people stays in Offing.
 - **Log a chore** done or skipped ("I've done the bins", "Alfie did the hoovering yesterday"). Undoing one needs **Read, add and change**. Creating and editing chores stays in Offing.
 - **Barometer**, only if you switched it on for that assistant:
@@ -42,9 +43,7 @@ At the moment an assistant can:
   - **Give you summary numbers**: how many readings, average ratings, how much they drop by the second rating, week by week, and by time of day and weekday.
   - It can't read your readings or anything you wrote in them, and it can't change or delete them. Use Offing for that.
 
-Calendar events come later, as they arrive in Offing.
-
-Chores logged by an assistant show "via an AI assistant" in the chore's log, and every change is recorded in Offing's audit log.
+Chores logged by an assistant show "via an AI assistant" in the chore's log, and every change is recorded in Offing's audit log (which event or person changed and which fields, never what you wrote).
 
 An assistant sees what you can see in Offing. Anything it reads is sent to the company that runs it (Anthropic for Claude, OpenAI for ChatGPT), under their privacy policy.
 

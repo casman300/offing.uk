@@ -24,21 +24,70 @@ final class Agenda
     {
         Calendar::ensurePersonal($user);
 
+        return self::visibleCalendars($user);
+    }
+
+    /**
+     * The calendars the user can see, without making their first one — for
+     * reads that mustn't write, like an AI connection's briefing. Visibility
+     * always goes through Calendar::visibleTo().
+     *
+     * @return EloquentCollection<int, Calendar>
+     */
+    public static function visibleCalendars(User $user): EloquentCollection
+    {
         return Calendar::query()->visibleTo($user)->with('owner')->orderBy('id')->get();
     }
 
     /**
+     * An event the user can see the details of, or null — including one of
+     * their own private events when `$ownPrivate` is false (an AI connection
+     * without the private toggle). Never says whether a hidden one exists.
+     */
+    public static function visibleEvent(User $user, int $id, bool $ownPrivate = true, bool $withTrashed = false): ?Event
+    {
+        $event = Event::query()->when($withTrashed, fn ($q) => $q->withTrashed())->with('calendar')->find($id);
+
+        if ($event === null || ! $event->detailsVisibleTo($user, $ownPrivate)) {
+            return null;
+        }
+
+        return Calendar::query()->visibleTo($user)->whereKey($event->calendar_id)->exists() ? $event : null;
+    }
+
+    /**
      * @param  EloquentCollection<int, Calendar>  $calendars
+     * @param  bool  $ownPrivate  false for an AI connection without "include my private events" (§12)
      * @return Collection<int, Occurrence>
      */
-    public static function occurrences(User $user, EloquentCollection $calendars, CarbonImmutable $from, CarbonImmutable $to): Collection
+    public static function occurrences(User $user, EloquentCollection $calendars, CarbonImmutable $from, CarbonImmutable $to, bool $ownPrivate = true): Collection
     {
         $events = Event::query()
             ->whereIn('calendar_id', $calendars->modelKeys())
             ->candidatesBetween($from, $to)
             ->get()
-            // Someone else's private + free event isn't shown at all (§7).
-            ->reject(fn (Event $event) => ! $event->detailsVisibleTo($user) && $event->transparency === Event::FREE);
+            // A private + free event the viewer can't see into isn't shown at all (§7).
+            ->reject(fn (Event $event) => ! $event->detailsVisibleTo($user, $ownPrivate) && $event->transparency === Event::FREE);
+
+        return Occurrences::between($events, $from, $to);
+    }
+
+    /**
+     * Occurrences in [from, to) whose title, location or notes mention
+     * `text`. Only events the viewer can see into match: a Busy block never
+     * does, so searching can't confirm what a private event is.
+     *
+     * @param  EloquentCollection<int, Calendar>  $calendars
+     * @return Collection<int, Occurrence>
+     */
+    public static function search(User $user, EloquentCollection $calendars, CarbonImmutable $from, CarbonImmutable $to, string $text, bool $ownPrivate = true): Collection
+    {
+        $events = Event::query()
+            ->whereIn('calendar_id', $calendars->modelKeys())
+            ->mentioning($text)
+            ->candidatesBetween($from, $to)
+            ->get()
+            ->filter(fn (Event $event) => $event->detailsVisibleTo($user, $ownPrivate));
 
         return Occurrences::between($events, $from, $to);
     }
@@ -52,12 +101,12 @@ final class Agenda
      * @param  list<int>  $editable  ids of the calendars the viewer can edit
      * @return array<string, mixed>
      */
-    public static function present(Occurrence $occurrence, User $user, Collection $calendars, array $editable = []): array
+    public static function present(Occurrence $occurrence, User $user, Collection $calendars, array $editable = [], bool $ownPrivate = true): array
     {
         $event = $occurrence->event;
         $calendar = $calendars->get($event->calendar_id);
         $tz = $user->timezone ?? User::DEFAULT_TIMEZONE;
-        $visible = $event->detailsVisibleTo($user);
+        $visible = $event->detailsVisibleTo($user, $ownPrivate);
         $key = Occurrences::exdateKey($event, $occurrence->start);
 
         return [

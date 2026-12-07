@@ -6,14 +6,21 @@ use App\Features\BirthdayEngine;
 use App\Features\Crews;
 use App\Features\Shipshape;
 use App\Mcp\Text;
+use App\Mcp\Tools\Concerns\ReadsCalendar;
+use App\Models\Calendar;
 use App\Models\Chore;
 use App\Models\ChoreEntry;
 use App\Models\ChoreList;
 use App\Models\Crew;
 use App\Models\CrewMember;
+use App\Models\Event;
 use App\Models\Person;
 use App\Models\User;
 use App\Support\Briefing;
+use App\Support\Calendar\Agenda;
+use App\Support\Calendar\Occurrence;
+use App\Support\Calendar\Occurrences;
+use App\Support\Calendar\Repeat;
 use App\Support\Shipshape\Board;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -32,15 +39,17 @@ use Laravel\Pennant\Feature;
  * The one broad read after the briefing (spec §12): any mix of free text,
  * a date range, a person, a crew or a chore. Filters narrow each other.
  * It sees exactly what the user sees in the app, and only the parts whose
- * feature is on for them.
+ * feature is on for them — events through the grant's private switch.
  */
 #[Name('find')]
 #[Title('Find')]
-#[Description("Look things up in Offing. Combine any of: text (matches people's names and notes, chores, chore lists and crews), from/to dates (birthdays and chores due in that range), person_id (everything about one person), crew_id (a crew's members with member ids, and its chores), chore_id (one chore with its recent log entries and entry ids, needed to undo one). Use the ids from get_briefing.")]
+#[Description("Look things up in Offing. Combine any of: text (matches event titles, places and notes, people's names and notes, chores, chore lists and crews), from/to dates (events, birthdays and chores due in that range), person_id (everything about one person, and events mentioning them), crew_id (a crew's members with member ids, its chores and its calendars' events), calendar_id (events on one calendar), event_id (one event in full, with its next dates and their occurrence keys), chore_id (one chore with its recent log entries and entry ids, needed to undo one). Use the ids from get_briefing. Events with no dates given: the next 365 days for text or person_id, otherwise the next 30.")]
 #[IsReadOnly]
 #[IsIdempotent]
 class Find extends Tool
 {
+    use ReadsCalendar;
+
     /** Per section, so one call stays small. */
     public const MAX_LINES = 50;
 
@@ -48,6 +57,12 @@ class Find extends Tool
     public const MAX_DAYS = 366;
 
     public const LOG_ENTRIES = 10;
+
+    /** Days of events when only text or a person is given; 30 otherwise. */
+    public const EVENT_SEARCH_DAYS = 365;
+
+    /** Upcoming dates listed for one repeating event. */
+    public const NEXT_DATES = 5;
 
     public function handle(Request $request): Response
     {
@@ -62,6 +77,8 @@ class Find extends Tool
             'person_id' => ['nullable', 'integer'],
             'crew_id' => ['nullable', 'integer'],
             'chore_id' => ['nullable', 'integer'],
+            'calendar_id' => ['nullable', 'integer'],
+            'event_id' => ['nullable', 'integer'],
         ], [
             'to.after_or_equal' => '`to` must be on or after `from`.',
         ]);
@@ -69,8 +86,8 @@ class Find extends Tool
         $text = filled($data['text'] ?? null) ? trim($data['text']) : null;
         [$from, $to] = $this->range($data['from'] ?? null, $data['to'] ?? null, $today);
 
-        if ($text === null && $from === null && ! isset($data['person_id']) && ! isset($data['crew_id']) && ! isset($data['chore_id'])) {
-            return Response::error('Give at least one of text, from/to, person_id, crew_id or chore_id. For an overview, call get_briefing.');
+        if ($text === null && $from === null && ! isset($data['person_id']) && ! isset($data['crew_id']) && ! isset($data['chore_id']) && ! isset($data['calendar_id']) && ! isset($data['event_id'])) {
+            return Response::error('Give at least one of text, from/to, person_id, crew_id, calendar_id, event_id or chore_id. For an overview, call get_briefing.');
         }
 
         if ($from !== null && $from->diffInDays($to) > self::MAX_DAYS) {
@@ -81,6 +98,7 @@ class Find extends Tool
         $people = $features->active(BirthdayEngine::class);
         $chores = $features->active(Shipshape::class);
         $crews = $features->active(Crews::class);
+        $events = $this->calendarOn($user);
 
         $crew = null;
         if (isset($data['crew_id'])) {
@@ -91,11 +109,30 @@ class Find extends Tool
             }
         }
 
+        $calendar = null;
+        if (isset($data['calendar_id'])) {
+            $calendar = $events ? Agenda::visibleCalendars($user)->firstWhere('id', (int) $data['calendar_id']) : null;
+
+            if ($calendar === null) {
+                return Response::error("No calendar {$data['calendar_id']} — check the ids in get_briefing.");
+            }
+        }
+
         $sections = [];
+        $person = null;
 
         if (isset($data['person_id'])) {
             $person = $people ? $user->people()->find((int) $data['person_id']) : null;
             $sections[] = $person ? $this->person($person, $today) : "No person {$data['person_id']} in the user's address book.";
+        }
+
+        if (isset($data['event_id'])) {
+            $event = $events ? $this->visibleEvent($user, (int) $data['event_id']) : null;
+            $sections[] = $event ? $this->event($event, $user) : "No event {$data['event_id']} that this connection can see.";
+        }
+
+        if ($events && ($text !== null || $from !== null || $calendar !== null || $crew !== null || $person !== null)) {
+            $sections[] = $this->eventsMatching($user, $today, $text, $from, $to, $calendar, $crew, $person);
         }
 
         if (isset($data['chore_id'])) {
@@ -138,6 +175,8 @@ class Find extends Tool
             'person_id' => $schema->integer()->description('A person id, e.g. 12 from "(person 12)".'),
             'crew_id' => $schema->integer()->description('A crew id, e.g. 3 from "(crew 3)".'),
             'chore_id' => $schema->integer()->description('A chore id, e.g. 4 from "(chore 4)".'),
+            'calendar_id' => $schema->integer()->description('A calendar id, e.g. 3 from "(calendar 3)".'),
+            'event_id' => $schema->integer()->description('An event id, e.g. 12 from "(event 12)".'),
         ];
     }
 
@@ -154,6 +193,89 @@ class Find extends Tool
         $to = $to !== null ? CarbonImmutable::parse($to, 'UTC') : $from->addDays(30);
 
         return [$from, $to];
+    }
+
+    /**
+     * Events in a range, optionally on one calendar or a crew's calendars,
+     * matching text and/or mentioning a person (by name, until tagging
+     * lands). Dates are the user's local days.
+     */
+    private function eventsMatching(User $user, CarbonImmutable $today, ?string $text, ?CarbonImmutable $from, ?CarbonImmutable $to, ?Calendar $calendar, ?Crew $crew, ?Person $person): string
+    {
+        $tz = $user->timezone ?? User::DEFAULT_TIMEZONE;
+        $start = $from !== null ? CarbonImmutable::parse($from->toDateString(), $tz) : $today;
+        $end = $to !== null
+            ? CarbonImmutable::parse($to->toDateString(), $tz)->addDay()
+            : $start->addDays($text !== null || $person !== null ? self::EVENT_SEARCH_DAYS : 30);
+
+        $calendars = Agenda::visibleCalendars($user);
+        if ($calendar !== null) {
+            $calendars = $calendars->where('id', $calendar->id)->values();
+        } elseif ($crew !== null) {
+            $calendars = $calendars->filter(fn (Calendar $c) => $c->isCrewCalendar() && (int) $c->owner_id === $crew->id)->values();
+        }
+
+        $words = $text ?? $person?->name;
+        $occurrences = $words === null
+            ? Agenda::occurrences($user, $calendars, $start, $end, $this->includePrivate())
+            : Agenda::search($user, $calendars, $start, $end, $words, $this->includePrivate());
+
+        if ($text !== null && $person !== null) {
+            $occurrences = $occurrences->filter(fn (Occurrence $o) => Str::contains(
+                implode(' ', [$o->event->title, $o->event->location, $o->event->description]), $person->name, ignoreCase: true,
+            ))->values();
+        }
+
+        $heading = 'Events '.collect([
+            $calendar !== null ? "on {$calendar->name}" : null,
+            $crew !== null && $calendar === null ? "on {$crew->name}'s calendars" : null,
+            $person !== null ? "mentioning “{$person->name}”" : null,
+            $text !== null ? "matching “{$text}”" : null,
+            $start->format('D j M Y').' – '.$end->subDay()->format('D j M Y'),
+        ])->filter()->implode(', ');
+
+        $lines = $this->occurrenceLines($user, $calendars, $occurrences);
+
+        return $lines->isEmpty() ? "{$heading}: none." : "{$heading}:\n".Text::capped($lines, self::MAX_LINES);
+    }
+
+    /** One event in full: when, pattern, next dates (with occurrence keys), calendar, place, notes, flags. */
+    private function event(Event $event, User $user): string
+    {
+        $tz = $user->timezone ?? User::DEFAULT_TIMEZONE;
+        $calendars = Agenda::visibleCalendars($user);
+        $calendar = $calendars->firstWhere('id', $event->calendar_id);
+        $thisYear = $user->today()->year;
+        $first = Agenda::present(new Occurrence($event, $event->starts_at, $event->ends_at), $user, $calendars->keyBy('id'), ownPrivate: $this->includePrivate());
+
+        $lines = ["{$event->title} (event {$event->id})"];
+        $lines[] = ($event->isRecurring() ? 'First date: ' : 'When: ').Text::when($first, $thisYear)
+            .(! $event->all_day && $event->tzid !== $tz ? " (set in {$event->tzid})" : '').'.';
+
+        if ($event->isRecurring()) {
+            $lines[] = 'Repeats: '.Repeat::describe($event->rrule, $event->tzid, $event->all_day).'.';
+            $from = $user->today();
+            $next = collect(Occurrences::of($event, $from, $from->addYears(2)))->take(self::NEXT_DATES);
+            $lines[] = $next->isEmpty() ? 'No dates still to come.' : "Next dates (pass the occurrence to save_event or delete_event to change just that one):\n".$next
+                ->map(fn (Occurrence $o) => '- '.Text::when(Agenda::present($o, $user, $calendars->keyBy('id'), ownPrivate: $this->includePrivate()), $thisYear).' (occurrence '.Occurrences::exdateKey($event, $o->start).')')
+                ->implode("\n");
+
+            if (! empty($event->exdates)) {
+                $lines[] = 'Skipped dates: '.implode(', ', $event->exdates).'.';
+            }
+        }
+
+        if ($event->isOverride()) {
+            $lines[] = "One date of a series (event {$event->series_id}), edited on its own: it replaces the occurrence {$event->recurrence_id}.";
+        }
+
+        $lines[] = $calendar !== null ? 'Calendar: '.ltrim($this->calendarLine($calendar, $user), '- ').'.' : 'Calendar: unknown.';
+        $lines[] = filled($event->location) ? "Where: {$event->location}." : 'Where: not set.';
+        $lines[] = filled($event->description) ? "Notes: {$event->description}" : 'Notes: none.';
+        $lines[] = ($event->isPrivate() ? 'Private: yes — only the user sees what it is; others see "Busy".' : 'Private: no.')
+            .' Shown as: '.($event->transparency === Event::FREE ? 'free.' : 'busy.');
+
+        return implode("\n", $lines);
     }
 
     private function crew(User $user, int $id): ?Crew

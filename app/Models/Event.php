@@ -114,10 +114,32 @@ class Event extends Model
      * Only the person who made a private event sees what it is (§7). Anyone
      * else on the calendar sees a detail-free "Busy" block — or nothing at
      * all if it's also marked free.
+     *
+     * `$ownPrivate` false is an AI connection without "include my private
+     * events" (§12): it sees even the user's own private events as a
+     * Partner would — detail-free.
      */
-    public function detailsVisibleTo(User $user): bool
+    public function detailsVisibleTo(User $user, bool $ownPrivate = true): bool
     {
-        return ! $this->isPrivate() || (int) $this->created_by_user_id === $user->id;
+        return ! $this->isPrivate() || ($ownPrivate && (int) $this->created_by_user_id === $user->id);
+    }
+
+    /**
+     * Matches words in the title, location or notes. Callers must still
+     * drop events whose details the viewer can't see, so a hidden title can
+     * never be found by guessing it.
+     *
+     * @param  Builder<Event>  $query
+     */
+    public function scopeMentioning(Builder $query, string $text): void
+    {
+        // An explicit escape character: SQLite has no default one, MySQL's is a backslash.
+        $like = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $text).'%';
+
+        $query->where(fn ($q) => $q
+            ->whereRaw("title like ? escape '!'", [$like])
+            ->orWhereRaw("location like ? escape '!'", [$like])
+            ->orWhereRaw("description like ? escape '!'", [$like]));
     }
 
     /**

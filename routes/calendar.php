@@ -11,6 +11,7 @@ use Laravel\Pennant\Middleware\EnsureFeaturesAreActive;
 Route::middleware(['auth', EnsureFeaturesAreActive::using(Calendar::class)])->prefix('calendar')->name('calendar.')->group(function () {
     Route::get('/', [CalendarViewController::class, 'index'])->name('index');
     Route::get('occurrences', [CalendarViewController::class, 'occurrences'])->name('occurrences');
+    Route::get('search', [CalendarViewController::class, 'search'])->name('search');
 
     Route::get('calendars', [CalendarController::class, 'index'])->name('calendars.index');
     Route::post('calendars', [CalendarController::class, 'store'])->name('calendars.store');

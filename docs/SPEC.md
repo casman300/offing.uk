@@ -364,7 +364,7 @@ Plus:
 `connect-claude` StagedFeature, starting at `Rollout::Admins`. Built **now (Phase 1a+)**, after Crews & Shipshape, and grows with the app:
 
 1. OAuth + consent + Connected apps + Settings page; `get_briefing`, `find`, `save_person`, `log_chore` over people, birthdays and chores (all exist today).
-2. Event tools (`save_event`, `delete_event`, `get_availability`) and the "Allow in AI connections" share setting as the Phase 1b calendar lands.
+2. Event tools (`save_event`, `delete_event`, `get_availability`) and the "Allow in AI connections" share setting as the Phase 1b calendar lands. *Events in `get_briefing` (today + 7 days) and `find` (text, range, person, crew, calendar, one event with its occurrence keys), `save_event` (whole series or one date) and `delete_event` (with undo) shipped behind `connect-claude` + `calendar`; `person_id` matches events mentioning the person's name until tagging lands. Still to come: `get_availability`, tags/reminders on `save_event` (and "who was notified"), and the "Allow in AI connections" setting.*
 3. Promote to Everyone → Directory submission (needs a privacy policy page and a seeded reviewer account first).
 
 ### Open questions / known risks
