@@ -7,7 +7,7 @@ import { type CalendarSummary } from '@/lib/calendar';
 import calendarRoutes from '@/routes/calendar';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { FormEventHandler } from 'react';
+import { FormEventHandler, useState } from 'react';
 
 type Freq = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
 
@@ -35,7 +35,16 @@ type Values = {
     private: boolean;
     free: boolean;
     repeat: RepeatFields;
+    /** Ids of the people tagged on it. */
+    tags: number[];
 };
+
+interface TaggablePerson {
+    id: number;
+    name: string;
+    /** "Your people", or the crew they belong to. */
+    group: string;
+}
 
 const field =
     'border-input bg-background ring-offset-background focus-visible:ring-ring flex h-10 w-full rounded-md border px-3 text-base focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-hidden md:text-sm';
@@ -68,13 +77,21 @@ export default function EventForm({
     values,
     calendars,
     timezones,
+    tagging,
+    people,
+    taggable,
 }: {
     event: { id: number; title: string; recurring: boolean; single: boolean; one: string | null } | null;
     values: Values;
     calendars: CalendarSummary[];
     timezones: string[];
+    tagging: boolean;
+    people: TaggablePerson[];
+    /** Calendar id → the ids of the people who can be tagged on it. */
+    taggable: Record<string, number[]>;
 }) {
-    const { data, setData, post, put, processing, errors } = useForm<Values>({
+    const [peopleFilter, setPeopleFilter] = useState('');
+    const { data, setData, transform, post, put, processing, errors } = useForm<Values>({
         ...values,
         calendar_id: values.calendar_id && calendars.some((c) => c.id === values.calendar_id) ? values.calendar_id : (calendars[0]?.id ?? null),
         repeat: { ...values.repeat, freq: values.repeat.custom ? 'custom' : values.repeat.freq },
@@ -86,6 +103,17 @@ export default function EventForm({
         ...(event ? [{ title: event.title, href: calendarRoutes.events.show.url(event.id) }] : []),
         { title: event ? 'Edit' : 'New event', href: '#' },
     ];
+
+    const allowed = taggable[String(data.calendar_id)] ?? [];
+    const tagChoices = people.filter((p) => allowed.includes(p.id));
+    const filteredChoices = tagChoices.filter((p) => p.name.toLowerCase().includes(peopleFilter.trim().toLowerCase()));
+    const toggleTag = (id: number) => setData('tags', data.tags.includes(id) ? data.tags.filter((t) => t !== id) : [...data.tags, id]);
+
+    // Only send tags when tagging is on, and only ones that calendar allows (switching calendar can strand some).
+    transform((d) => {
+        const { tags, ...rest } = d;
+        return tagging ? { ...rest, tags: tags.filter((t) => allowed.includes(t)) } : rest;
+    });
 
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
@@ -343,6 +371,41 @@ export default function EventForm({
                     )}
                 </fieldset>
 
+                {tagging && tagChoices.length > 0 && (
+                    <fieldset className="space-y-2">
+                        <legend className="text-sm font-medium">
+                            Who’s it with <span className="text-muted-foreground font-normal">(optional)</span>
+                        </legend>
+                        <p className="text-muted-foreground text-xs">
+                            Tagging someone shows them this event if you share your calendar with them as “Tagged only”.
+                        </p>
+                        {tagChoices.length > 12 && (
+                            <Input
+                                aria-label="Find a person"
+                                placeholder="Find a person"
+                                value={peopleFilter}
+                                onChange={(e) => setPeopleFilter(e.target.value)}
+                            />
+                        )}
+                        <div className="flex flex-wrap gap-1" role="group" aria-label="Tagged people">
+                            {filteredChoices.map((p) => (
+                                <button
+                                    key={p.id}
+                                    type="button"
+                                    aria-pressed={data.tags.includes(p.id)}
+                                    onClick={() => toggleTag(p.id)}
+                                    title={p.group}
+                                    className="aria-pressed:bg-primary aria-pressed:text-primary-foreground rounded-full border px-3 py-1 text-sm"
+                                >
+                                    {p.name}
+                                    {p.group !== 'Your people' && <span className="opacity-70"> · {p.group}</span>}
+                                </button>
+                            ))}
+                        </div>
+                        <InputError message={errors.tags} />
+                    </fieldset>
+                )}
+
                 <div className="grid gap-2">
                     <Label htmlFor="location">
                         Where <span className="text-muted-foreground font-normal">(optional)</span>
@@ -373,7 +436,8 @@ export default function EventForm({
                         <span>
                             <span className="block font-medium">Private</span>
                             <span className="text-muted-foreground block">
-                                Only you see what it is. Anyone else who can see this calendar sees “Busy”.
+                                Only you see what it is. Crewmates on this calendar, and anyone you share with as Partner, see just “Busy”; other
+                                shares see nothing.
                             </span>
                         </span>
                     </label>

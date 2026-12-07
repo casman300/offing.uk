@@ -3,14 +3,17 @@
 namespace App\Http\Controllers\Calendar;
 
 use App\Features\BirthdayEngine;
+use App\Features\Sharing;
 use App\Http\Controllers\Controller;
 use App\Models\Calendar;
+use App\Models\Share;
 use App\Models\User;
 use App\Support\Calendar\Agenda;
 use App\Support\Calendar\Occurrence;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 use Laravel\Pennant\Feature;
@@ -33,12 +36,13 @@ class CalendarViewController extends Controller
     {
         $user = $request->user();
         $tz = $user->timezone ?? User::DEFAULT_TIMEZONE;
+        $received = Share::receivedBy($user);
 
         return Inertia::render('calendar/index', [
             'timezone' => $tz,
             'now' => CarbonImmutable::now($tz)->format('Y-m-d\TH:i:s'),
             'birthdays' => Feature::for($user)->active(BirthdayEngine::class),
-            'calendars' => Agenda::calendars($user)->map(fn (Calendar $calendar) => [
+            'calendars' => Agenda::calendars($user, withShared: true)->map(fn (Calendar $calendar) => [
                 'id' => $calendar->id,
                 'name' => $calendar->name,
                 'colour' => $calendar->colour,
@@ -46,7 +50,9 @@ class CalendarViewController extends Controller
                 'is_crew' => $calendar->isCrewCalendar(),
                 'is_feed' => $calendar->isFeed(),
                 'can_edit' => $calendar->editableBy($user),
+                'shared_by' => self::sharedBy($calendar, $user, $received),
             ])->values(),
+            'sharing' => Feature::for($user)->active(Sharing::class),
         ]);
     }
 
@@ -64,7 +70,7 @@ class CalendarViewController extends Controller
 
         abort_if($from === null || $to === null || $to <= $from || $from->diffInDays($to) > self::MAX_RANGE_DAYS, 422, 'Bad range.');
 
-        $calendars = Agenda::calendars($user)->keyBy('id');
+        $calendars = Agenda::calendars($user, withShared: true)->keyBy('id');
         /** @var list<int> $editable */
         $editable = $calendars->filter(fn (Calendar $c) => $c->editableBy($user))->keys()->map(fn ($id) => (int) $id)->values()->all();
 
@@ -78,6 +84,19 @@ class CalendarViewController extends Controller
         }
 
         return response()->json($items);
+    }
+
+    /**
+     * Whose calendar it is and at what level, when it's shared with the viewer (§7).
+     *
+     * @param  Collection<int, Share>  $received
+     * @return array{name: string, level: string}|null
+     */
+    public static function sharedBy(Calendar $calendar, User $user, Collection $received): ?array
+    {
+        $share = $calendar->sharedWith($user, $received);
+
+        return $share === null ? null : ['name' => (string) $share->grantor?->name, 'level' => Share::levelLabel($share->level)];
     }
 
     /**

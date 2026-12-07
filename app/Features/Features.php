@@ -26,6 +26,7 @@ final class Features
             ConnectClaude::class,
             Barometer::class,
             Calendar::class,
+            Sharing::class,
         ];
     }
 

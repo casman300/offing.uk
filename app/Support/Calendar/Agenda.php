@@ -5,6 +5,7 @@ namespace App\Support\Calendar;
 use App\Models\Calendar;
 use App\Models\Event;
 use App\Models\Person;
+use App\Models\Share;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -12,20 +13,27 @@ use Illuminate\Support\Collection;
 
 /**
  * What a user sees on their calendars between two instants — the one place
- * the §7 private/busy rules are applied to occurrences, so the views, and
- * later the briefing and feeds, can't disagree.
+ * the §7 private/busy and share-level rules are applied to occurrences, so
+ * the views, and later the briefing and feeds, can't disagree.
  */
 final class Agenda
 {
     /**
+     * The user's calendars; with `$withShared`, the ones shared with them
+     * too (§7) — only the views ask for those.
+     *
      * @return EloquentCollection<int, Calendar>
      */
-    public static function calendars(User $user): Collection
+    public static function calendars(User $user, bool $withShared = false): Collection
     {
         Calendar::ensurePersonal($user);
 
-        // Your own and crew calendars first, then subscriptions.
-        return Calendar::query()->visibleTo($user)->with('owner')->orderByRaw('feed_subscription_id is not null')->orderBy('id')->get();
+        $received = $withShared ? Share::receivedBy($user) : collect();
+
+        // Your own and crew calendars first, then ones shared with you, then subscriptions.
+        return Calendar::query()->visibleTo($user, $withShared)->with('owner')->orderBy('id')->get()
+            ->sortBy(fn (Calendar $c) => [$c->isFeed() ? 1 : 0, $c->sharedWith($user, $received) !== null ? 1 : 0, $c->id])
+            ->values();
     }
 
     /**
@@ -34,12 +42,19 @@ final class Agenda
      */
     public static function occurrences(User $user, EloquentCollection $calendars, CarbonImmutable $from, CarbonImmutable $to): Collection
     {
+        // Which of these calendars reach the viewer through a share, and at what level.
+        $received = Share::receivedBy($user);
+        $shares = $calendars->mapWithKeys(fn (Calendar $c) => [$c->id => $c->sharedWith($user, $received)])->filter();
+
         $events = Event::query()
             ->whereIn('calendar_id', $calendars->modelKeys())
             ->candidatesBetween($from, $to)
+            ->with('tags:id,name,linked_user_id')
             ->get()
             // Someone else's private + free event isn't shown at all (§7).
-            ->reject(fn (Event $event) => ! $event->detailsVisibleTo($user) && $event->transparency === Event::FREE);
+            ->reject(fn (Event $event) => ! $event->detailsVisibleTo($user) && $event->transparency === Event::FREE)
+            // A shared calendar shows what the share's level allows, and no more.
+            ->filter(fn (Event $event) => ! $shares->has($event->calendar_id) || $shares->get($event->calendar_id)?->sees($event) !== null);
 
         return Occurrences::between($events, $from, $to);
     }
@@ -78,6 +93,8 @@ final class Agenda
             'override' => $event->isOverride(),
             'can_edit' => $visible && in_array($event->calendar_id, $editable, true),
             'busy_block' => ! $visible,
+            // Who's tagged: never on a "Busy" block.
+            'tags' => $visible && $event->relationLoaded('tags') ? $event->tags->pluck('name')->sort()->values()->all() : [],
         ];
     }
 
@@ -142,6 +159,7 @@ final class Agenda
             'override' => false,
             'can_edit' => false,
             'busy_block' => false,
+            'tags' => [],
         ];
     }
 }

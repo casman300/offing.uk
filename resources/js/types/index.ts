@@ -31,6 +31,8 @@ export interface Features {
     connectClaude: boolean;
     barometer: boolean;
     calendar: boolean;
+    /** Tagging people on events and personal calendar shares (needs calendar too). */
+    sharing: boolean;
 }
 
 export interface Flash {

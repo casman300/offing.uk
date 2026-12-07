@@ -12,7 +12,7 @@ import listPlugin from '@fullcalendar/list';
 import FullCalendar from '@fullcalendar/react';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { EyeOff, Lock, Plus, Repeat, RotateCcw, Settings2 } from 'lucide-react';
+import { EyeOff, Lock, Plus, Repeat, RotateCcw, Settings2, Share2, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Calendar', href: '/calendar' }];
@@ -72,6 +72,9 @@ function EventContent({ arg }: { arg: EventContentArg }) {
     const icons = (
         <>
             {data.private && !data.busy_block && <Lock className="inline size-3 shrink-0" aria-label="Private" />}
+            {data.tags.length > 0 && !arg.view.type.startsWith('list') && (
+                <Users className="inline size-3 shrink-0" aria-label={`Tagged: ${data.tags.join(', ')}`} />
+            )}
             {data.free && !data.person_id && <EyeOff className="inline size-3 shrink-0" aria-label="Shown as free" />}
             {(data.recurring || data.override) && !data.busy_block && <Repeat className="inline size-3 shrink-0" aria-label="Repeats" />}
         </>
@@ -82,6 +85,7 @@ function EventContent({ arg }: { arg: EventContentArg }) {
             <span className="inline-flex items-center gap-1.5">
                 {arg.event.title}
                 {data.location && <span className="text-muted-foreground">· {data.location}</span>}
+                {data.tags.length > 0 && <span className="text-muted-foreground">· with {data.tags.join(', ')}</span>}
                 {icons}
             </span>
         );
@@ -101,11 +105,13 @@ export default function CalendarIndex({
     now,
     timezone,
     birthdays,
+    sharing,
 }: {
     calendars: CalendarSummary[];
     now: string;
     timezone: string;
     birthdays: boolean;
+    sharing: boolean;
 }) {
     const { flash } = usePage<SharedData>().props;
     const ref = useRef<FullCalendar>(null);
@@ -249,19 +255,36 @@ export default function CalendarIndex({
                                     type="button"
                                     aria-pressed={on}
                                     onClick={() => toggle(c.id)}
-                                    title={c.is_feed ? 'Subscribed, read-only' : c.is_crew ? `Shared with ${c.owner}` : 'Just you'}
+                                    title={
+                                        c.shared_by
+                                            ? `${c.shared_by.name}’s calendar · ${c.shared_by.level}, read-only`
+                                            : c.is_feed
+                                              ? 'Subscribed, read-only'
+                                              : c.is_crew
+                                                ? `Shared with ${c.owner}`
+                                                : 'Yours'
+                                    }
                                     className="hover:bg-accent flex items-center gap-2 rounded-full border px-3 py-1 text-sm"
                                 >
                                     <span
                                         className="size-3 rounded-full border-2"
                                         style={{ borderColor: c.colour, backgroundColor: on ? c.colour : 'transparent' }}
                                     />
-                                    <span className={on ? '' : 'text-muted-foreground line-through'}>{c.name}</span>
+                                    <span className={on ? '' : 'text-muted-foreground line-through'}>
+                                        {c.shared_by ? `${c.shared_by.name}: ${c.name}` : c.name}
+                                    </span>
                                 </button>
                             );
                         })}
                     </div>
                     <div className="flex gap-2">
+                        {sharing && (
+                            <Button asChild variant="outline" size="sm">
+                                <Link href={calendarRoutes.sharing.index.url()}>
+                                    <Share2 /> Sharing
+                                </Link>
+                            </Button>
+                        )}
                         <Button asChild variant="outline" size="sm">
                             <Link href={calendarRoutes.calendars.index.url()}>
                                 <Settings2 /> Calendars

@@ -1,10 +1,10 @@
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
-import { whenText } from '@/lib/calendar';
+import { type SharedBy, whenText } from '@/lib/calendar';
 import calendarRoutes from '@/routes/calendar';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { CalendarDays, Clock, EyeOff, Globe, Lock, MapPin, Pencil, Repeat, Trash2 } from 'lucide-react';
+import { CalendarDays, Clock, EyeOff, Globe, Lock, MapPin, Pencil, Repeat, Trash2, Users } from 'lucide-react';
 
 interface EventDetails {
     id: number;
@@ -20,6 +20,9 @@ interface EventDetails {
     private: boolean;
     free: boolean;
     calendar: { id: number; name: string; colour: string; owner: string };
+    /** Someone else's calendar shared with you: read-only. */
+    shared_by: SharedBy | null;
+    tags: { name: string; is_you: boolean }[];
     can_edit: boolean;
 }
 
@@ -64,11 +67,13 @@ export default function EventPage({
                         <h1 className="text-2xl font-semibold tracking-tight">{event.title}</h1>
                         <p className="text-muted-foreground text-sm">
                             {event.calendar.name} ·{' '}
-                            {event.calendar.owner === 'Just me'
-                                ? 'just you'
-                                : event.calendar.owner === 'Subscribed'
-                                  ? 'from a subscribed calendar, read-only'
-                                  : `shared with ${event.calendar.owner}`}
+                            {event.shared_by
+                                ? `${event.shared_by.name}’s calendar, shared with you (${event.shared_by.level}) — read-only`
+                                : event.calendar.owner === 'Just me'
+                                  ? 'your calendar'
+                                  : event.calendar.owner === 'Subscribed'
+                                    ? 'from a subscribed calendar, read-only'
+                                    : `shared with ${event.calendar.owner}`}
                         </p>
                     </div>
                 </div>
@@ -101,22 +106,39 @@ export default function EventPage({
                             <span>Set in {event.tzid.replace(/_/g, ' ')} — shown in your time</span>
                         </li>
                     )}
+                    {event.tags.length > 0 && (
+                        <li className="flex gap-3">
+                            <Users className="text-muted-foreground size-4 shrink-0" />
+                            <span>
+                                With{' '}
+                                {event.tags.map((t, i) => (
+                                    <span key={i}>
+                                        {i > 0 && (i === event.tags.length - 1 ? ' and ' : ', ')}
+                                        {t.name}
+                                        {t.is_you && ' (you)'}
+                                    </span>
+                                ))}
+                            </span>
+                        </li>
+                    )}
                     {event.location && (
                         <li className="flex gap-3">
                             <MapPin className="text-muted-foreground size-4 shrink-0" />
                             <span>{event.location}</span>
                         </li>
                     )}
-                    {event.private && (
+                    {event.private && !event.shared_by && (
                         <li className="flex gap-3">
                             <Lock className="text-muted-foreground size-4 shrink-0" />
-                            <span>Private — anyone else who can see this calendar sees {event.free ? 'nothing' : 'just “Busy”'}</span>
+                            <span>
+                                Private — {event.free ? 'nobody else sees it' : 'crewmates and a Partner see just “Busy”; other shares see nothing'}
+                            </span>
                         </li>
                     )}
                     {event.free && (
                         <li className="flex gap-3">
                             <EyeOff className="text-muted-foreground size-4 shrink-0" />
-                            <span>Shown as free — doesn’t block your time</span>
+                            <span>Shown as free — doesn’t block {event.shared_by ? 'their' : 'your'} time</span>
                         </li>
                     )}
                 </ul>

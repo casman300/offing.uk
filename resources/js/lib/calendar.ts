@@ -9,6 +9,14 @@ export interface CalendarSummary {
     /** A subscribed external calendar: read-only, only the subscriber sees it. */
     is_feed?: boolean;
     can_edit?: boolean;
+    /** Someone else's calendar, shared with the viewer (§7): read-only. */
+    shared_by?: SharedBy | null;
+}
+
+/** Whose calendar it is and the share's level, e.g. { name: 'Charlie', level: 'Partner' }. */
+export interface SharedBy {
+    name: string;
+    level: string;
 }
 
 /** One occurrence as `calendar.occurrences` sends it: wall-clock times in the viewer's zone. */
@@ -32,6 +40,8 @@ export interface OccurrenceData {
     override: boolean;
     can_edit: boolean;
     busy_block: boolean;
+    /** Names of the people tagged on it (never on a "Busy" block). */
+    tags: string[];
 }
 
 /** The pseudo-calendar id birthdays come under, so they can be hidden like a calendar. */

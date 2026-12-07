@@ -8,8 +8,9 @@ use App\Models\User;
 
 /**
  * A calendar or event you can't see is a 404, never a 403 that confirms it
- * exists — and so is someone else's private event (§7). Editing
- * additionally needs the calendar's edit switch to allow you.
+ * exists — and so is someone else's private event (§7), or anything a share
+ * doesn't show you. Editing additionally needs the calendar's edit switch
+ * to allow you; shared calendars never do.
  */
 trait FindsEvents
 {
@@ -32,7 +33,7 @@ trait FindsEvents
     protected function viewableEvent(User $user, int $id, bool $withTrashed = false): Event
     {
         $event = Event::query()->when($withTrashed, fn ($q) => $q->withTrashed())->with('calendar')->findOrFail($id);
-        abort_unless($event->calendar !== null && $event->calendar->viewableBy($user) && $event->detailsVisibleTo($user), 404);
+        abort_unless($event->viewableBy($user), 404);
 
         return $event;
     }

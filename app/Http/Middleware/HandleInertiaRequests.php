@@ -8,6 +8,7 @@ use App\Features\Calendar;
 use App\Features\ConnectClaude;
 use App\Features\Crews;
 use App\Features\Reminders;
+use App\Features\Sharing;
 use App\Features\Shipshape;
 use App\Features\VcardImport;
 use Illuminate\Foundation\Inspiring;
@@ -64,6 +65,7 @@ class HandleInertiaRequests extends Middleware
                 'connectClaude' => $request->user() !== null && Feature::for($request->user())->active(ConnectClaude::class),
                 'barometer' => $request->user() !== null && Feature::for($request->user())->active(Barometer::class),
                 'calendar' => $request->user() !== null && Feature::for($request->user())->active(Calendar::class),
+                'sharing' => $request->user() !== null && Feature::for($request->user())->allAreActive([Calendar::class, Sharing::class]),
             ],
             'flash' => fn () => [
                 'status' => $request->session()->get('status'),

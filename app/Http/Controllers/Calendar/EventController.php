@@ -2,10 +2,14 @@
 
 namespace App\Http\Controllers\Calendar;
 
+use App\Features\Sharing;
 use App\Http\Controllers\Calendar\Concerns\FindsEvents;
 use App\Http\Controllers\Controller;
 use App\Models\Calendar;
+use App\Models\Crew;
 use App\Models\Event;
+use App\Models\Person;
+use App\Models\Share;
 use App\Models\User;
 use App\Support\Calendar\Agenda;
 use App\Support\Calendar\Occurrences;
@@ -19,6 +23,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Laravel\Pennant\Feature;
 
 /**
  * Creating, editing and deleting events (spec §5, Phase 1b). A repeating
@@ -44,6 +49,7 @@ class EventController extends Controller
             'end' => $this->local($model, $match->end, $tz),
         ];
         $series = $model->isOverride() ? $model->series : null;
+        $share = $model->calendar->sharedWith($user);
 
         return Inertia::render('calendar/event', [
             'timezone' => $tz,
@@ -64,6 +70,11 @@ class EventController extends Controller
                 'private' => $model->isPrivate(),
                 'free' => $model->transparency === Event::FREE,
                 'calendar' => ['id' => $model->calendar->id, 'name' => $model->calendar->name, 'colour' => $model->calendar->colour, 'owner' => $model->calendar->ownerLabel()],
+                'shared_by' => $share === null ? null : ['name' => (string) $share->grantor?->name, 'level' => Share::levelLabel($share->level)],
+                'tags' => $model->tags()->orderBy('name')->get()->map(fn (Person $p) => [
+                    'name' => $p->name,
+                    'is_you' => (int) $p->linked_user_id === $user->id,
+                ])->values(),
                 'can_edit' => $model->calendar->editableBy($user),
             ],
             'occurrence' => $occurrence,
@@ -99,6 +110,7 @@ class EventController extends Controller
             'private' => false,
             'free' => false,
             'repeat' => Repeat::fields(null, $tz, false),
+            'tags' => [],
         ]);
     }
 
@@ -171,6 +183,7 @@ class EventController extends Controller
             'private' => $model->isPrivate(),
             'free' => $model->transparency === Event::FREE,
             'repeat' => Repeat::fields($model->rrule, $model->tzid, $model->all_day),
+            'tags' => $model->tags()->pluck('people.id')->map(fn ($id) => (int) $id)->values()->all(),
         ];
     }
 
@@ -268,7 +281,11 @@ class EventController extends Controller
             $override->fill(['starts_at' => $start->utc(), 'ends_at' => $end->utc(), 'all_day' => $allDay, 'created_by_user_id' => $user->id]);
             $override->series()->associate($model);
             $override->recurrence_id = $key;
-            $override->save();
+            DB::transaction(function () use ($override, $model) {
+                $override->save();
+                // The moved date keeps who's tagged, so a Tagged only share still shows it.
+                $override->tags()->sync($model->tags()->pluck('people.id'));
+            });
 
             return back()->with('status', "Moved that one “{$model->title}”.");
         }
@@ -321,6 +338,18 @@ class EventController extends Controller
     private function form(User $user, ?Event $event, array $values, ?string $one = null): Response
     {
         $calendars = Agenda::calendars($user)->filter(fn (Calendar $c) => $c->editableBy($user));
+        $tagging = Feature::for($user)->active(Sharing::class);
+
+        // Who can be tagged, and on which of these calendars (§7).
+        $people = collect();
+        $taggable = [];
+        if ($tagging) {
+            foreach ($calendars as $calendar) {
+                $found = $calendar->taggablePeople()->with('owner')->orderBy('name')->get();
+                $taggable[$calendar->id] = $found->modelKeys();
+                $people = $people->merge($found->all());
+            }
+        }
 
         return Inertia::render('calendar/event-form', [
             'event' => $event === null ? null : [
@@ -334,6 +363,13 @@ class EventController extends Controller
             'values' => $values + ['calendar_id' => null],
             'calendars' => $calendars->map(fn (Calendar $c) => ['id' => $c->id, 'name' => $c->name, 'colour' => $c->colour, 'owner' => $c->ownerLabel()])->values(),
             'timezones' => DateTimeZone::listIdentifiers(),
+            'tagging' => $tagging,
+            'people' => $people->unique('id')->sortBy('name')->map(fn (Person $p) => [
+                'id' => $p->id,
+                'name' => $p->name,
+                'group' => $p->owner instanceof Crew ? $p->owner->name : 'Your people',
+            ])->values(),
+            'taggable' => $taggable,
         ]);
     }
 
@@ -360,6 +396,8 @@ class EventController extends Controller
             'repeat.ends' => ['nullable', Rule::in(['never', 'count', 'until'])],
             'repeat.count' => ['nullable', 'integer', 'between:1,999', 'required_if:repeat.ends,count'],
             'repeat.until' => ['nullable', 'date_format:Y-m-d', 'required_if:repeat.ends,until'],
+            'tags' => ['nullable', 'array', 'max:50'],
+            'tags.*' => ['integer', 'distinct'],
         ], [
             'repeat.count.required_if' => 'How many times?',
             'repeat.until.required_if' => 'Until when?',
@@ -371,6 +409,8 @@ class EventController extends Controller
         if ($calendar === null || ! $calendar->viewableBy($user) || ! $calendar->editableBy($user)) {
             throw ValidationException::withMessages(['calendar_id' => 'Pick one of your calendars.']);
         }
+
+        $tagIds = $this->tagIds($event, $calendar, $request, $user, $data['tags'] ?? []);
 
         $allDay = (bool) ($data['all_day'] ?? false);
         $tzid = $data['tzid'];
@@ -421,8 +461,12 @@ class EventController extends Controller
             $event->sequence++;
         }
 
-        DB::transaction(function () use ($event, $patternChanged) {
+        DB::transaction(function () use ($event, $patternChanged, $tagIds) {
             $event->save();
+
+            if ($tagIds !== null) {
+                $event->tags()->sync($tagIds);
+            }
 
             // Edited dates belong to the old pattern too.
             if ($patternChanged && $event->isRecurring()) {
@@ -431,6 +475,34 @@ class EventController extends Controller
                 $event->overrides()->update(['calendar_id' => $event->calendar_id]);
             }
         });
+    }
+
+    /**
+     * Who to tag, checked against who can be tagged on that calendar — null
+     * to leave the tags as they are (no tagging flag, nothing sent). A new
+     * date of a series starts with the series' tags.
+     *
+     * @param  array<int, mixed>  $requested
+     * @return list<int>|null
+     */
+    private function tagIds(Event $event, Calendar $calendar, Request $request, User $user, array $requested): ?array
+    {
+        if (! Feature::for($user)->active(Sharing::class) || ! $request->has('tags')) {
+            if ($event->exists) {
+                return null;
+            }
+
+            return $event->series === null ? [] : array_values(array_map('intval', $event->series->tags()->pluck('people.id')->all()));
+        }
+
+        $ids = array_values(array_unique(array_map('intval', $requested)));
+        $allowed = array_values(array_map('intval', $calendar->taggablePeople()->whereIn('id', $ids)->pluck('id')->all()));
+
+        if (count($allowed) !== count($ids)) {
+            throw ValidationException::withMessages(['tags' => 'Only people from your People, or that calendar’s crew, can be tagged.']);
+        }
+
+        return $allowed;
     }
 
     private function localDate(Event $event, User $user): string

@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
@@ -89,6 +90,23 @@ class Event extends Model
         return $this->belongsTo(FeedSubscription::class);
     }
 
+    /**
+     * People tagged on it (§7) — "friends see what they're tagged in". A
+     * deleted person drops off (soft deletes apply through the pivot).
+     *
+     * @return BelongsToMany<Person, $this>
+     */
+    public function tags(): BelongsToMany
+    {
+        return $this->belongsToMany(Person::class, 'event_tags');
+    }
+
+    /** Is a person linked to this account tagged on it? What a Tagged only share shows. */
+    public function isTaggedFor(int $userId): bool
+    {
+        return $this->tags->contains(fn (Person $person) => (int) $person->linked_user_id === $userId);
+    }
+
     public function isFromFeed(): bool
     {
         return $this->source === self::SOURCE_FEED;
@@ -137,6 +155,24 @@ class Event extends Model
     public function detailsVisibleTo(User $user): bool
     {
         return ! $this->isPrivate() || (int) $this->created_by_user_id === $user->id;
+    }
+
+    /**
+     * Can this user open it (its page, not just a "Busy" block)? Their own
+     * and crew calendars as before; on a calendar shared with them, only
+     * what their share shows in full (§7).
+     */
+    public function viewableBy(User $user): bool
+    {
+        $calendar = $this->calendar;
+
+        if ($calendar === null || ! $calendar->viewableBy($user) || ! $this->detailsVisibleTo($user)) {
+            return false;
+        }
+
+        $share = $calendar->sharedWith($user);
+
+        return $share === null || $share->sees($this) === Share::SEES_DETAILS;
     }
 
     /**
