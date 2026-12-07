@@ -2,6 +2,7 @@
 
 use App\Features\Barometer;
 use App\Features\BirthdayEngine;
+use App\Features\Calendar;
 use App\Features\ConnectClaude;
 use App\Features\Shipshape;
 use App\Models\AiGrant;
@@ -419,5 +420,42 @@ describe('housekeeping', function () {
 
         expect(Passport::token()->newQuery()->count())->toBe(0)
             ->and(AiGrant::count())->toBe(0);
+    });
+});
+
+describe('calendar', function () {
+    it('lists the event tools by access level, only with the calendar on, and tells the assistant about them', function () {
+        $user = connectingUser();
+        $names = fn (string $token) => collect(mcp($token, 'tools/list')->assertOk()->json('result.tools'))->pluck('name')->all();
+        $instructions = fn (string $token) => (string) mcp($token, 'initialize', [
+            'protocolVersion' => '2025-06-18',
+            'capabilities' => (object) [],
+            'clientInfo' => ['name' => 'test', 'version' => '1'],
+        ])->assertOk()->json('result.instructions');
+
+        $off = connect($user, 'edit');
+        expect($names($off))->toBe(['get_briefing', 'find'])
+            ->and($instructions($off))->not->toContain('occurrence key');
+
+        Feature::for($user)->activate(Calendar::class);
+        Feature::flushCache();
+
+        expect($names(connect($user, 'read')))->toBe(['get_briefing', 'find'])
+            ->and($names(connect($user, 'write-new')))->toBe(['get_briefing', 'find', 'save_event']);
+
+        $edit = connect($user, 'edit');
+        $tools = collect(mcp($edit, 'tools/list')->json('result.tools'))->keyBy('name');
+        expect($tools->keys()->all())->toBe(['get_briefing', 'find', 'save_event', 'delete_event'])
+            ->and($tools['save_event']['title'])->toBe('Save event')
+            ->and($tools['save_event']['annotations']['destructiveHint'])->toBeTrue()
+            ->and($tools['delete_event']['title'])->toBe('Delete event')
+            ->and($tools['delete_event']['annotations']['destructiveHint'])->toBeTrue()
+            ->and($instructions($edit))->toContain('occurrence key');
+
+        mcp($edit, 'tools/call', ['name' => 'save_event', 'arguments' => ['title' => 'Dentist', 'start' => '2026-12-14T09:00']])
+            ->assertOk()->assertJsonPath('result.isError', false)->assertSee('Added');
+
+        expect(AuditLog::where('action', 'event.created')->sole()->meta['oauth_client_id'])->toBe(AiGrant::latest('id')->first()->oauth_client_id)
+            ->and(AuditLog::where('action', 'connect_claude.tool')->latest('id')->first()?->meta)->toBe(['tool' => 'save_event']);
     });
 });

@@ -6,10 +6,11 @@ use App\Features\BirthdayEngine;
 use App\Features\Crews;
 use App\Features\Shipshape;
 use App\Mcp\Text;
-use App\Mcp\Tools\Concerns\ActsForGrant;
+use App\Mcp\Tools\Concerns\ReadsCalendar;
 use App\Models\CrewMember;
 use App\Models\User;
 use App\Support\Briefing;
+use App\Support\Calendar\Agenda;
 use App\Support\Shipshape\Board;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -30,17 +31,22 @@ use Laravel\Pennant\Feature;
  */
 #[Name('get_briefing')]
 #[Title('Get briefing')]
-#[Description("Start here. Returns the user's name, timezone, today's date, this connection's access level, their crews, people (with ids), birthdays in the next 30 days and Shipshape chores overdue, due today or coming up.")]
+#[Description("Start here. Returns the user's name, timezone, today's date, this connection's access level, their calendars and events today and over the next 7 days (with ids), crews, people (with ids), birthdays in the next 30 days and Shipshape chores overdue, due today or coming up.")]
 #[IsReadOnly]
 #[IsIdempotent]
 class GetBriefing extends Tool
 {
-    use ActsForGrant;
+    use ReadsCalendar;
 
     public const BIRTHDAY_DAYS = 30;
 
     /** Enough for any real address book; the rest are counted, not listed. */
     public const MAX_PEOPLE = 200;
+
+    /** Today plus this many days of events (spec §12: "today + next 7 days"). */
+    public const EVENT_DAYS = 7;
+
+    public const MAX_EVENTS = 60;
 
     public function handle(Request $request): Response
     {
@@ -48,7 +54,13 @@ class GetBriefing extends Tool
         $user = $request->user();
         $today = $user->today();
         $features = Feature::for($user);
-        $sections = [$this->header($user, $today)];
+        $calendar = $this->calendarOn($user);
+        $sections = [$this->header($user, $today, $calendar)];
+
+        if ($calendar) {
+            $sections[] = $this->calendars($user);
+            $sections[] = $this->events($user, $today);
+        }
 
         if ($features->active(Crews::class)) {
             $sections[] = $this->crews($user);
@@ -74,16 +86,38 @@ class GetBriefing extends Tool
         return [];
     }
 
-    private function header(User $user, CarbonImmutable $today): string
+    private function header(User $user, CarbonImmutable $today, bool $calendar): string
     {
-        $grant = $this->grant();
-
         return implode("\n", [
             "Offing briefing for {$user->name}.",
             'Today is '.$today->format('l j F Y').", timezone {$user->timezone}.",
-            "This connection's access: {$this->level()->label()}. ".($grant?->include_private ? 'Private events: included.' : 'Private events: hidden.'),
-            'Calendar events are not in Offing yet; birthdays and chores are.',
+            "This connection's access: {$this->level()->label()}. ".($this->includePrivate() ? 'Private events: included.' : 'Private events: hidden.'),
+            $calendar
+                ? 'Event times are in the user\'s timezone; for events after the next '.self::EVENT_DAYS.' days, use find.'
+                    .($this->includePrivate() ? '' : ' Private events show only as "Busy" with no details, or not at all if marked free.')
+                : 'Calendar events are not in Offing yet; birthdays and chores are.',
         ]);
+    }
+
+    private function calendars(User $user): string
+    {
+        $calendars = Agenda::visibleCalendars($user);
+
+        return $calendars->isEmpty()
+            ? 'Calendars: none yet (save_event makes "My calendar" on the first event).'
+            : "Calendars:\n".$calendars->map(fn ($c) => $this->calendarLine($c, $user))->implode("\n");
+    }
+
+    private function events(User $user, CarbonImmutable $today): string
+    {
+        $calendars = Agenda::visibleCalendars($user);
+        $from = $today->startOfDay();
+        $to = $from->addDays(self::EVENT_DAYS + 1);
+        $heading = 'Events today and the next '.self::EVENT_DAYS.' days ('.Text::date($from).' – '.Text::date($to->subDay()).')';
+
+        $lines = $this->occurrenceLines($user, $calendars, Agenda::occurrences($user, $calendars, $from, $to, $this->includePrivate()));
+
+        return $lines->isEmpty() ? "{$heading}: none." : "{$heading}:\n".Text::capped($lines, self::MAX_EVENTS);
     }
 
     private function crews(User $user): string
