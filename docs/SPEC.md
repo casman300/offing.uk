@@ -136,7 +136,7 @@ events           id, calendar_id, uid, title, description, location,
                  starts_at(utc), ends_at(utc), tzid, all_day,
                  rrule(null), exdates(json), visibility(normal|private),
                  transparency(busy|free),                                ← maps to iCal TRANSP
-                 source(local|feed), feed_id(null), raw_ical(null),
+                 source(local|feed), feed_subscription_id(null), external_uid(null), raw_ical(null),
                  sequence, created_by, updated_at
 event_tags       event_id, person_id                                    ← “friends see what they’re tagged in”
 occurrences      event_id, starts_at, ends_at                           ← materialised cache, next 12 months,
@@ -149,8 +149,9 @@ feed_tokens      id, subject(morph: user|person|crew|share), name, token_hash,
                  scope(full|tagged|crew), last_used_at, last_user_agent,
                  revoked_at                                             ← outbound secret ICS URLs; hash-only,
                                                                           shown once, max 3 active per subject
-feed_subscriptions id, user_id, url, name, colour, etag, last_hash,
-                 last_fetched_at, status                                ← inbound external ICS
+feed_subscriptions id, user_id, url(encrypted), host, name, colour, etag, ← inbound external ICS; shown as
+                 last_hash, last_fetched_at, status, failures,            one read-only calendar of the
+                 next_fetch_at, last_error                                subscriber's (calendars.feed_subscription_id)
 
 reminder_rules   id, user_id, applies_to(morph: person|category|event),
                  kind(notify|card_post), offset_def(json), channel(email|push)
@@ -203,6 +204,7 @@ Notes:
 - `private` (visibility) and `busy/free` (transparency, = iCal TRANSP) are **independent flags on every event**. For a Partner: *private + busy* renders as a detail-free "Busy" block (the "pick up flowers" reminder); *private + free* doesn't render at all (the online gift-shopping session). Non-private events use busy/free for availability display as normal. Everyone below Partner level never sees private events either way.
 - Tagging someone with a linked account makes the event appear in *their* app; tagging a virtual person surfaces it in their feed URL.
 - All grants/revocations hit `audit_log`.
+- **What a share covers** (built in Phase 1b): the grantor's *own* calendars — never their crew calendars (the crew decides who sees those) and never their subscribed feeds (someone else's calendar isn't theirs to pass on). "Their person" for Tagged only is a person linked to the grantee's account (`linked_user_id`); an offer can name the grantor's own entry for the grantee, and accepting links it — consent from both sides, per §6. Shared calendars stay out of the grantee's outbound feed. **Shared calendars are read-only for every level for now**: Partner editing (the table above) is a later step, and so is changing a live share's level (stop and re-offer).
 - **AI connections** (§12) see what their user sees, minus private events unless the user ticked "include my private events". Each share and crew has an **"Allow in AI connections"** setting (on by default; sharer or Captain controls it) — off downgrades that source to busy/free for the grantee's connections only.
 
 ### Crews — the shared spaces

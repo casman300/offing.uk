@@ -25,6 +25,8 @@ final class Features
             Shipshape::class,
             ConnectClaude::class,
             Barometer::class,
+            Calendar::class,
+            Sharing::class,
         ];
     }
 

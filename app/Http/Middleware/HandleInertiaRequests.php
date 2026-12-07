@@ -4,9 +4,11 @@ namespace App\Http\Middleware;
 
 use App\Features\Barometer;
 use App\Features\BirthdayEngine;
+use App\Features\Calendar;
 use App\Features\ConnectClaude;
 use App\Features\Crews;
 use App\Features\Reminders;
+use App\Features\Sharing;
 use App\Features\Shipshape;
 use App\Features\VcardImport;
 use Illuminate\Foundation\Inspiring;
@@ -62,6 +64,8 @@ class HandleInertiaRequests extends Middleware
                 'shipshape' => $request->user() !== null && Feature::for($request->user())->active(Shipshape::class),
                 'connectClaude' => $request->user() !== null && Feature::for($request->user())->active(ConnectClaude::class),
                 'barometer' => $request->user() !== null && Feature::for($request->user())->active(Barometer::class),
+                'calendar' => $request->user() !== null && Feature::for($request->user())->active(Calendar::class),
+                'sharing' => $request->user() !== null && Feature::for($request->user())->allAreActive([Calendar::class, Sharing::class]),
             ],
             'flash' => fn () => [
                 'status' => $request->session()->get('status'),
@@ -70,6 +74,7 @@ class HandleInertiaRequests extends Middleware
                 // A copied crew invite link, shown once (only its hash is kept).
                 'inviteUrl' => $request->session()->get('inviteUrl'),
                 'logged' => $request->session()->get('logged'),
+                'eventDeleted' => $request->session()->get('eventDeleted'),
             ],
         ];
     }
