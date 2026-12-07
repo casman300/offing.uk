@@ -60,13 +60,21 @@ class AppServiceProvider extends ServiceProvider
         // Remember-me tokens per sign-in, not one shared per user.
         Auth::provider('sign-ins', fn ($app, array $config) => new SignInUserProvider($app['hash'], $config['model']));
 
-        // However a browser signs out, its sign-in ends with it.
+        // However a browser signs out, its sign-in ends with it. So does
+        // the old shared remember token, as Laravel's own logout always did:
+        // no cookie from before sign-ins were kept outlives a Log out.
         Event::listen(function (Logout $event) {
+            if (! $event->user instanceof User) {
+                return;
+            }
+
             $id = request()->hasSession() ? request()->session()->get(SignIn::SESSION_KEY) : null;
 
-            if (is_numeric($id) && $event->user instanceof User) {
+            if (is_numeric($id)) {
                 SignIn::where('user_id', $event->user->id)->whereKey((int) $id)->first()?->signOut();
             }
+
+            SignIn::retireSharedToken($event->user, 'logout');
         });
 
         // The `features` table holds per-user overrides only (see the driver).

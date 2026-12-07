@@ -118,7 +118,10 @@ class SignIn extends Model
             // for one of this sign-in's own and retire the shared one: any
             // copy of the old cookie (a stolen one included) dies with it,
             // or signing this sign-in out would leave that copy working.
-            // The user's other old-style browsers sign in once more.
+            // (SignInUserProvider already retired it if the cookie is what
+            // signed this request in; a session from before sign-ins can
+            // carry one the provider never saw.) The user's other
+            // old-style browsers sign in once more.
             $signIn = new self([
                 'user_id' => $user->id,
                 'user_agent' => $request->userAgent(),
@@ -129,7 +132,7 @@ class SignIn extends Model
 
             if ($token !== null) {
                 $signIn->remember_hash = hash('sha256', self::login($user));
-                $user->forceFill(['remember_token' => Str::random(60)])->save();
+                self::retireSharedToken($user, 'legacy_cookie_swapped');
             }
 
             $signIn->save();
@@ -184,7 +187,7 @@ class SignIn extends Model
         $count = (clone $others)->active()->count();
         $others->update(['signed_out_at' => now(), 'remember_hash' => null]);
 
-        $user->forceFill(['remember_token' => Str::random(60)])->save();
+        self::retireSharedToken($user, 'signed_out_everywhere');
 
         if (config('session.driver') === 'database') {
             DB::connection(config('session.connection'))->table(config('session.table', 'sessions'))
@@ -194,6 +197,26 @@ class SignIn extends Model
         }
 
         return $count;
+    }
+
+    /**
+     * Retire Laravel's shared users.remember_token, so no cookie from
+     * before sign-ins were kept (or a copy of one) signs in again. Nothing
+     * new is ever written there: per-sign-in tokens replaced it. Audited
+     * the one time it actually ends a token.
+     */
+    public static function retireSharedToken(User $user, string $reason): void
+    {
+        // The column itself, not $user's copy: the guard puts a throwaway
+        // token on the model when it logs out.
+        $retired = User::whereKey($user->id)->whereNotNull('remember_token')->update(['remember_token' => null]);
+        $user->forceFill(['remember_token' => null])->syncOriginalAttribute('remember_token');
+
+        if ($retired === 0) {
+            return;
+        }
+
+        AuditLog::record($user, 'auth.legacy_remember_token_retired', meta: ['reason' => $reason], ip: request()->ip());
     }
 
     /**

@@ -1,5 +1,6 @@
 <?php
 
+use App\Auth\SignInUserProvider;
 use App\Features\SignInDevices;
 use App\Models\AuditLog;
 use App\Models\SignIn;
@@ -276,6 +277,75 @@ describe('browsers signed in before sign-ins were kept', function () {
         SignIn::sole()->signOut();
         withRememberCookie($oldCookie)->assertRedirect('/login');
         withRememberCookie($newCookie)->assertRedirect('/login');
+    });
+
+    it('kills a stolen old cookie once its adopted sign-in is signed out', function () {
+        $user = devicesUser();
+        $user->forceFill(['remember_token' => $legacy = Str::random(60)])->save();
+        $stolen = $user->id.'|'.$legacy.'|'.Auth::guard('web')->hashPasswordForCookie(null);
+
+        // The attacker gets back first: their browser is adopted as a sign-in.
+        withRememberCookie($stolen, IPHONE_SAFARI)->assertOk();
+        $adopted = SignIn::sole();
+        expect($user->fresh()->remember_token)->toBeNull()
+            ->and(AuditLog::where('action', 'auth.legacy_remember_token_retired')->sole()->meta)->toBe(['reason' => 'legacy_cookie_used']);
+
+        // The owner signs in, sees it, and signs it out.
+        [$mine] = signInWithLink($user);
+        freshBrowser();
+        $this->actingAs($user)->withSession([SignIn::SESSION_KEY => $mine->id])
+            ->delete("/settings/devices/{$adopted->id}")->assertRedirect('/settings/devices');
+
+        // The stolen cookie never gets in again, and no new row appears.
+        withRememberCookie($stolen, IPHONE_SAFARI)->assertRedirect('/login');
+        withRememberCookie($stolen, IPHONE_SAFARI)->assertRedirect('/login');
+        expect(SignIn::count())->toBe(2);
+    });
+
+    it('kills a stolen old cookie when its owner logs out', function () {
+        $user = User::factory()->create();
+        $user->forceFill(['remember_token' => $legacy = Str::random(60)])->save();
+        $stolen = $user->id.'|'.$legacy.'|'.Auth::guard('web')->hashPasswordForCookie(null);
+
+        // The owner, on a session from before sign-ins were kept (no
+        // remember cookie on this request, so nothing swapped), logs out.
+        $this->actingAs($user)->post('/logout')->assertRedirect('/');
+
+        expect($user->fresh()->remember_token)->toBeNull()
+            ->and(AuditLog::where('action', 'auth.legacy_remember_token_retired')->sole()->meta)->toBe(['reason' => 'logout']);
+        withRememberCookie($stolen)->assertRedirect('/login');
+        $this->assertGuest();
+    });
+
+    it('kills a copy of an old cookie when the browser it came from logs out', function () {
+        $user = User::factory()->create();
+        $user->forceFill(['remember_token' => $legacy = Str::random(60)])->save();
+        $cookie = $user->id.'|'.$legacy.'|'.Auth::guard('web')->hashPasswordForCookie(null);
+
+        withRememberCookie($cookie)->assertOk();
+        $this->post('/logout')->assertRedirect('/');
+
+        withRememberCookie($cookie)->assertRedirect('/login');
+        expect(SignIn::sole()->signed_out_at)->not->toBeNull();
+    });
+
+    it('stops honouring old cookies at all after the cutoff', function () {
+        $user = User::factory()->create();
+        $user->forceFill(['remember_token' => $legacy = Str::random(60)])->save();
+
+        $this->travelTo(Carbon\Carbon::parse(SignInUserProvider::LEGACY_FALLBACK_UNTIL, 'UTC'));
+
+        withRememberCookie($user->id.'|'.$legacy.'|'.Auth::guard('web')->hashPasswordForCookie(null))->assertRedirect('/login');
+        expect(SignIn::count())->toBe(0);
+    });
+
+    it('audits retiring the shared token only when there was one', function () {
+        $user = User::factory()->create();
+        $user->forceFill(['remember_token' => null])->save();
+
+        $this->actingAs($user)->post('/logout');
+
+        expect(AuditLog::where('action', 'auth.legacy_remember_token_retired')->count())->toBe(0);
     });
 
     it('never lets a signed-out token fall back to the shared one', function () {
