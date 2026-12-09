@@ -1,4 +1,4 @@
-# Brainstorm — boards, wish lists, notes, journals & trips
+# Brainstorm — boards, wish lists, notes, journals, trips & customisation
 
 *Brainstorm, 9 December 2026. **Nothing here is approved.** It records the ideas, checks them against [SPEC](../SPEC.md), and suggests a v2 order (after the Phase 1b calendar MVP). Anything that goes ahead gets its own SPEC section and decision first, the way Shipshape (§25) and Barometer (§26) did.*
 
@@ -14,6 +14,9 @@
 6. **Paperless bullet journal** — habit, mood, weather and reading trackers, customisable with stickers and colours. A personal dashboard where you pick which trackers you share and which you keep to yourself.
 7. **Shared to-do lists and chore lists.**
 8. **Shared holiday itinerary** — flights, hotel, excursions, useful numbers, travel insurance documents, all in one place so everyone on the trip has them.
+9. **Customisable home dashboard** *(added later in the session)* — swap widgets in and out, and choose what the home screen shows by default: the calendar, the planner/journal, chores…
+10. **Themes** — a set of built-in themes plus a way to make your own; shareable later.
+11. **Make your own widgets** — not sure how yet, but it would be cool.
 
 All of these are collaborative: whoever's involved can see and edit.
 
@@ -38,6 +41,10 @@ Status key: ✅ fits and extends something already planned · 🟡 fits, needs a
 | Co-op goals | 🟡 | Nothing yet | Easy to turn into a task list — §3.6 |
 | Chore lists | ✅ | **Shipshape** (§25) — already built | Nothing new to do |
 | Shared to-do lists | 🔴 | — | Permanent non-goal (§1). See §4 |
+| Customisable dashboard | ✅ | Dashboard "In the offing" (§25), kitchen display `/today` (backlog) | The dashboard already shows a section per feature — §3.8 |
+| Built-in themes | ✅ | Colour scheme setting (principle 7) | The UI already runs on swappable colour variables — §3.9 |
+| Your own themes, shared | 🟡 | — | Needs a contrast check before saving or sharing — §3.9 |
+| Your own widgets | 🟡 | Connect Claude (§12) | Possible as "build from blocks"; never user-written code — §3.10 |
 
 ### Fits the sharing model as-is
 
@@ -121,6 +128,38 @@ Rather than a third concept, let a **board embed a wish list as a tile**: the li
 
 Keep this separate from `places` (§23 backlog, travel geography) and `addresses` (postal) — a room on a board is neither.
 
+### 3.8 Customisable home dashboard ✅
+
+The Dashboard ("In the offing", §25) already shows a section per feature you have switched on — chores, birthdays, Barometer readings, and events once the calendar lands. Turning those sections into **widgets** is a natural next step:
+
+- **Widgets**: today's agenda, month calendar, chores due, upcoming birthdays, habit streaks, weather, a post-it note wall, a trip countdown, a wish-list preview, a board.
+- **Add, remove, reorder and resize** from an "Edit dashboard" mode. Phones get one column in the same order, so there's one layout to look after, not one per screen size.
+- **Choose your home screen**: land on the dashboard, the calendar, the journal or Shipshape. This is one setting.
+- **Stored on the profile, with a per-device override** — the same pattern principle 7 already sets for the colour scheme. The kitchen tablet (`/today`, backlog) can be just another saved layout: big agenda + chores + weather.
+- A widget appears only when its feature flag is on for you, as the dashboard sections do today.
+- Crew dashboards (a shared household screen) are a later question. Start with personal ones.
+- **"Tasks" as a widget** means Shipshape chores. There's still no to-do list to show (§4).
+- Accessibility (§22): every widget needs a sensible keyboard and screen-reader order. A fixed grid helps here more than free placement does.
+
+### 3.9 Themes ✅ / 🟡
+
+- **Already half there.** The app's look comes from a small set of colour variables (shadcn: background, foreground, primary, accent, muted…). A theme is a named set of those values, with a light and a dark version — **data, not code**.
+- **Built-in themes** ship in the repo. Nautical ones fit the brand: Harbour (default), Sunset at sea, Deep water, Sea glass, Lighthouse (high contrast). Changing a theme is a PR.
+- **Make your own**: pick a few colours, and work out the rest of the palette automatically (text colours, borders, hover states). Optionally add a font from a short bundled list and a corner-roundness slider. **Every theme is contrast-checked** (WCAG AA) before it can be saved, so a custom theme can't make the app unreadable (§22 accessibility baseline).
+- **Safe to share**: store only validated colour values, never raw CSS. Free-form CSS would allow injection and break the Content Security Policy (#56). Sharing is then just copying a small record: a share link, or later a gallery. Crews could have a crew theme.
+- **Gap to fix along the way**: light/dark is only kept in the browser's local storage today (`use-appearance.tsx`), not on the profile as principle 7 says. Themes should land in the profile + per-device setting from the start.
+- Journal stickers and colours (§3.3) can use the same theme values, so a page matches the rest of the app.
+
+### 3.10 Make your own widgets 🟡
+
+There are three possible shapes. Only the first two are safe:
+
+1. **Build from blocks** (recommended): a widget is a saved configuration — *a source* (a calendar, a chore list, a tracker, a crew, a trip) + *a view* (list, count, streak, progress bar, mini-calendar, countdown) + *a filter and a title*. "Days until Japan", "Sam's chores this week" and "Books read this year" are all just configs. No code, nothing to review, and shareable the same way themes are.
+2. **Ask Claude to make one**: through Connect Claude (§12), "make me a widget that shows…" writes one of those block configs. This is the cool version of "I'm not sure how" without new risk: Claude builds the config, and the app renders it.
+3. **User-written code** (HTML/JS widgets): **no.** It means running other people's code inside a page that holds your calendar, people and health data. One shared widget could steal everything. Even sandboxed iframes would bring a review and moderation burden we don't want.
+
+Shared widgets can show only what the *viewer* is allowed to see. A widget config holds no data, just what to show, so sharing "Sam's chores" with someone outside the crew shows them nothing.
+
 ---
 
 ## 4. The conflict: shared to-do lists 🔴
@@ -144,6 +183,7 @@ Several ideas lean on the same missing pieces. Building them once, early in v2, 
 3. **Sketch canvas** — one small drawing component storing strokes; reused by post-it notes, boards and journal pages.
 4. **"Owned by user or crew" as a reusable trait** — chore lists already do it; boards, wish lists, trips and trackers should share the same code path, permissions and audit events.
 5. **Offline cache in the PWA** — for trips first.
+6. **Widget framework** — once the dashboard is made of widgets, every v2 feature ships its own widget instead of a bespoke dashboard section.
 
 ---
 
@@ -153,6 +193,8 @@ Grouped by fit and effort, after the Phase 1b calendar MVP. All dark behind flag
 
 | Order | Feature | Why here |
 |---|---|---|
+| 0 | **Themes (built-in) + profile-stored appearance** | Small, mostly done already; fixes the principle-7 gap |
+| 0 | **Widget dashboard + choose your home screen** | Do it before v2 features so each one arrives as a widget |
 | 1 | **Trips & itinerary** | Already approved in the backlog; builds directly on events; first real use of uploads |
 | 2 | **Wish lists** (+ gift claiming, unfurler) | Half-planned already (gift memory); unfurler is shared groundwork |
 | 3 | **Post-it notes** | Small, very visible, high delight; brings the sketch canvas |
@@ -160,8 +202,11 @@ Grouped by fit and effort, after the Phase 1b calendar MVP. All dark behind flag
 | 5 | **Vision boards** (grid first) → **room projects** (wish-list tile) | Needs uploads, unfurler and canvas — all built by now |
 | 6 | **Journal shell**: reading & mood trackers, year-in-pixels, stickers, "what I share" | Needs the sharing decision (§2) and mood privacy rules |
 | 7 | **Co-op goals** | Most likely to creep; easiest once trackers exist to feed them |
+| 8 | **Custom themes, then sharing** | Needs the palette generator + contrast check |
+| 9 | **Build-from-blocks widgets**, then "ask Claude to make one" | Needs enough sources (trackers, trips, lists) to be worth it |
 | — | Amazon import | Research spike only; may not be viable |
 | ✗ | Shared to-do lists | Non-goal |
+| ✗ | User-written widget code | Security — §3.10 |
 
 ## 7. Open questions for later
 
@@ -170,3 +215,5 @@ Grouped by fit and effort, after the Phase 1b calendar MVP. All dark behind flag
 - Do goals ever get steps? (Recommendation: never.)
 - Upload storage limits per user/crew, and whether they become a paid-tier lever later.
 - Names: journal section ("Journal"? something nautical that isn't "log"), notes ("Message in a bottle"?), boards.
+- Crew dashboards and crew themes: wanted, or personal only?
+- Theme gallery: just share links, or a browsable public gallery (moderation)?
