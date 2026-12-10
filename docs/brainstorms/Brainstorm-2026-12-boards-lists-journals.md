@@ -106,6 +106,7 @@ Draw or scribble on a small canvas, stick it for someone.
 - To someone with an account in a shared crew (or a partner). No notes to passengers, at least at first.
 - **Guard rail**: a note is a message, not a reminder. It can be **kept or dismissed** — no "done" state, no due date. The moment it gets a tick box it's a to-do list.
 - Name suggestion that fits the family: **"Message in a bottle"** (or simply "Notes").
+- Fuller draft plan, with questions for the owner: [Plan — handwritten post-it notes](Plan-post-it-notes.md) (not approved).
 
 ### 3.5 Vision & mood boards 🟡
 
