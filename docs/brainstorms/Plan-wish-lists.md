@@ -1,115 +1,151 @@
-# Plan — wish lists
+# Plan — lists (wish lists first)
 
-*Draft plan, 10 December 2026. **Not approved. Nothing here is a decision yet.** It turns [the brainstorm's](Brainstorm-2026-12-boards-lists-journals.md) §3.2 (wish lists), §3.7 (room projects) and §5.2 (link unfurler) into a buildable plan. It checks that plan against [SPEC](../SPEC.md) and asks the owner the open questions at the end. Once the plan is approved, the decisions move into a new SPEC section (§27), as Shipshape (§25) and Barometer (§26) did.*
+*Draft plan, 10 December 2026, revised the same day after the owner's first answers. **Not approved. Nothing here is a decision yet.** It turns [the brainstorm's](Brainstorm-2026-12-boards-lists-journals.md) §3.2 (wish lists), §3.7 (room projects) and §5.2 (link unfurler) into a buildable plan, checks it against [SPEC](../SPEC.md), and ends with the questions still open. Once approved, the decisions move into a new SPEC section (§27), as Shipshape (§25) and Barometer (§26) did.*
 
-What the owner asked for: shared wish lists, plus one place to collect all your wish lists, not just Amazon ones. Any link can go on a list. Amazon import would be nice. A fetched picture and price would be ideal, but a working link is enough. Also furniture lists per room for decorating, linked to a vision board. Everyone a list is shared with can collaborate on it.
+## 0. Where this stands
+
+**Round 1 (10 Dec):** the owner said yes to all 15 recommendations, then widened the brief:
+
+- A list can be **your own**, **for someone in your People** (ideas for them), or **a crew's**.
+- Lists can be **private**, **link only** or **public**. A crew list can be public (a club asking for donated kit, say) or private to the crew.
+- "Wish list" is just the first use. The same thing should work for decorating supplies for the living room or dream goals for a new house. It's a shareable list where you type items or paste links that fill themselves in.
+- If someone in your People has an account and a public list, show it on their person page. The same goes for crewmates.
+- Public lists show under you. Link-only lists are separate ones for Secret Santa or a group of friends, where you choose who gets access by who you send the link to.
+- **Task lists:** banned so far, but they're likely to be requested. Plan for adding them later, with a way to switch them off. The owner asked whether to build generic lists, with a list setting choosing between tasks and wanted items.
+
+This revision answers that question (§2) and reworks scope, data model and sharing (§1, §4, §5). Answers that are now superseded:
+
+- **Q3** (the "circle" audience) is replaced by private / link only / public.
+- **Q4** (crew lists only for the crew) is replaced by crew lists being private or public.
+- **Q1** (wording) and **Q15** (flag name) are reworded.
+
+The rest stand. New questions are at the end.
 
 ---
 
 ## 1. Scope
 
-**v1 (this plan, behind one flag):**
+**v1, behind the `lists` flag:**
 
-- Lists owned by **you or a crew**, and as many lists as you like: "Birthday", "Saving up for", "Living room".
-- An **item** is a title plus any of: a link, a picture, a price, a quantity, notes and a "really want this" star. It needs a title or a link. A link alone is a valid item; the title then comes from the link.
-- **Auto-fill** of title, picture and price from the link, best effort. If the shop blocks us, the item is a link with a title and nothing more, and that's fine.
-- **Gift claiming** (§23 backlog item): people the list is shown to can mark "I'll get this". The person the list is for never sees claims.
-- **Showing a list to givers** who don't own it: people you share your calendar with, and a revocable **share link** for people without accounts (grandparents, the D&D Secret Santa).
-- **Gift ideas for someone else**: a private list *for* one of your People. This replaces the planned `gift_links` column (§3).
-- **Received** section: "Got it" moves an item there. It's an archive, not a tick-box.
-- Price **totals** per list, which is all a room list needs for v1.
-- **Bulk paste**: paste many links at once. This is the honest replacement for Amazon import (§7).
-- MCP: two new tools plus wish lists in `find` and the briefing (§10).
-- A dashboard section (§11).
+- **One list engine** with presets for different uses (§2): wish list, gift ideas for someone, project or room, crew needs.
+- **Who owns a list:** you, or a crew (everyone aboard edits, or captains only — the same switch as chore lists). Your own list can also be **for one of your People** ("Ideas for Mum").
+- **Who sees it:** private, link only or public (§5).
+- An **item** is a title, plus optionally a link, picture, price, quantity, notes and a "really want this" star. It needs a title or a link.
+- **Auto-fill** of title, picture and price from links, best effort (§9).
+- **Claiming**, with surprise hiding when the list is set up for it (§6).
+- **Person pages and crew pages** show the lists you're allowed to see (§5).
+- **Received / got it** archive, price totals, and bulk paste with Amazon titles taken from the URL (§7).
+- MCP tools (§10) and a dashboard section (§11).
 
-**Later (not v1):** a wish-list tile on vision boards (waits for boards); manual "refresh details"; any kind of price tracking (§8); chipping in together on one gift; a received → past-gifts log feeding gift memory; showing a passenger their own list on their pass; a desktop bookmarklet.
+**Later:** the **tasks** list type (§2, behind its own flag and a spec change); a vision-board tile; "Refresh details"; chipping in together on one gift; a past-gifts log; a desktop bookmarklet and iOS Shortcut.
 
-**Never:** affiliate rewriting of a user's link; server-side scraping of Amazon list pages; a "shopping list" (§2).
+**Never:** rewriting a user's link with an affiliate tag; scraping Amazon list pages; taking money on a list. "Donations" means people claim items to give or bring, not payments.
 
-## 2. Keeping "wish list" separate from generic lists (§1)
+## 2. Generic lists, typed — and where tasks fit
 
-§1 says generic shared lists aren't approved, and a list of anything is a to-do list by another name. Proposed wording for §1, to go in when this is approved:
+**Recommendation: yes, build one generic list engine, and give every list a fixed type.**
 
-> **Wish lists are not generic lists.** A wish-list item is a *thing* someone would like to have or be given: usually something with a link and a price. Items are *wanted*, *received* or *removed*, never *done*. There are no due dates, no assignees and no ordering by urgency. Claiming an item is a gift-giver quietly saying "I've got this one", not a task assignment. The test: **if an item is an action (a verb), it doesn't belong.** "Lamp from John Lewis" fits; "book the plumber", "buy milk" and "pack sun cream" don't. Shopping and packing lists stay unapproved.
+- **v1 ships one type: `items`**, meaning things you want, need or are collecting. That covers wish lists, decorating supplies, house dream goals and crew donations. The differences between those are **settings and presets**, not separate types:
 
-How the product enforces this:
+  | Preset | Owner | Visibility | Claiming | Hide claims from |
+  |---|---|---|---|---|
+  | Wish list | you | public or link | on | you |
+  | Gift ideas for… | you, for a person | private (or link, for siblings) | on | — |
+  | Project / room ("Living room", "New house") | you or crew | private | off | — |
+  | Crew needs / donations | crew | public | on | — |
 
-- There's no checkbox UI. "Got it" is a menu action that moves the item to Received.
-- There's no date field anywhere on an item.
-- The copy talks about *wanting*, never *doing*.
-- MCP descriptions say the same thing, so Claude doesn't turn a wish list into a to-do list.
+  A preset just fills in the settings, and you can change any of them afterwards.
+- **`tasks` comes later as a second type**, not as a setting on an items list. The two behave differently:
+  - Task items get *done*. Items get *claimed* or *received*.
+  - Task lists would never have prices, link previews or surprise hiding.
+
+  Keeping the type fixed when a list is made means neither type's rules leak into the other. A list's type can't change once it has items.
+- **"Able to turn them off":** three switches stacked on top of each other:
+  1. A per-instance config (`OFFING_TASK_LISTS=false`, for self-hosters who want the original no-tasks Offing).
+  2. Its own Pennant flag, `task-lists`, starting at Admins like everything else.
+  3. A per-user "Show task lists" setting. When that's off, the "Tasks" option never appears in your "New list" menu.
+- **This changes a hard rule.** CLAUDE.md and SPEC §1 call tasks a *permanent* non-goal ("calendar apps die of task creep"). Building generic lists now doesn't break that rule. *Adding* the tasks type does, so it needs its own spec decision later, when it's actually requested. This plan proposes softening the wording now from "permanent non-goal" to "not built; a possible future list type behind its own switch". That gets edited in the spec PR, not slipped in through the code.
+- Suggested guard rails for tasks when the time comes, to limit the creep:
+  - No due times, priorities, subtasks or projects, which is the same line Shipshape drew.
+  - Recurring things still belong in Shipshape.
+  - Task lists stay out of calendar feeds.
+
+**Proposed §1 wording** (replaces round-1 Q1):
+
+> **Lists** hold *items* — things someone wants, needs or is collecting, usually with a link and a price. Items are wanted, claimed, received or removed, never *done*. Task lists (things to do) are not built; if ever added, they're a separate list type behind their own switch, off for anyone who turns them off, and they never gain due times, priorities or subtasks. Shipshape stays the place for recurring chores.
 
 ## 3. How this relates to what's already planned
 
-- **Gift claiming (§23 backlog):** this is it. Claims live on wish-list items, not on people.
-- **Gift memory & `gift_links` (§23 stretch):** `gift_links` was meant to hold registry and wish-list URLs on a person. The proposal drops that column. Instead:
-  - A list can be **for one of your People** ("Ideas for Sue"). It's always owner-only, because it's data about a third party (§12 "Other people's data", §9 addresses rule).
-  - Sue's own Amazon list then becomes one item on it, a link to that list.
-  - Sizes, interests and the past-gifts log stay in the gift-memory stretch goal. Received items can feed the past-gifts log later.
-- **People with accounts:** when one of your People is linked to an account (§6, by consent), their person page shows the wish lists they've shown to you.
-- **Room projects (brainstorm §3.7):** a room list is just a list, usually crew-owned and named after the room. The board embeds it later as a tile that points at the list, so the board owns the link. No `project` or `room` table, and nothing to do with `places` or `addresses`.
+- **Gift claiming (§23 backlog):** this delivers it. Claims sit on list items, including "Ideas for Mum" lists shared by link with siblings, which is exactly the backlog's "I've got Sue's present".
+- **`gift_links` (§23 stretch):** dropped, as agreed in round 1 (Q10). "Ideas for <person>" lists replace it, and an item can simply be a link to their own Amazon list.
+- **Linked People:** when one of your People is linked to an account (§6, by consent only), their person page shows their public lists (§5).
+- **Room projects (brainstorm §3.7):** a project or room list is just a list. A board embeds it later as a tile that points at the list (§11). No `project` or `room` table, and nothing to do with `places` or `addresses`.
+- **Shipshape:** stays separate. Chores are recurring and have their own engine and log.
 
 ## 4. Data model
 
+PHP reserves the word `list`, so there can't be a `List` class. Models are `ItemList` and `ListItem`; tables are `lists`, `list_items` and `list_claims`.
+
 ```
-wish_lists      id, owner(morph: user|crew), name(60), emoji(null),
-                editors(crew|captains),                 ← §7 switch, as chore_lists
-                for_person_id(null)                     ← "Ideas for Sue": owner-only, forced
-                wisher_user_id(null),                   ← whose surprise this is (below)
-                audience(owners|circle),                ← who else sees it, besides a link
+lists           id, owner(morph: user|crew), type(items; tasks later), name(60), emoji(null),
+                for_person_id(null),                   ← user-owned only: "Ideas for Mum"
+                visibility(private|link|public),
+                editors(crew|captains),                ← §7 switch, as chore_lists
+                claiming(bool), wisher_user_id(null),  ← whose surprise it is (null = nobody's)
                 spoilers_revealed_at(null),
-                created_by_user_id, timestamps, deleted_at
-wish_list_links id, wish_list_id, token_hash, created_by_user_id,
-                last_used_at, revoked_at, created_at    ← one active per list; hashed, ≥128-bit,
-                                                          like feed_tokens / passenger pass
-wish_items      id, wish_list_id, title(150), url(2048, null), notes(null),
-                image_path(null), price_minor(null), currency(3, null),
-                price_seen_at(null), site_name(null),
-                quantity(default 1), starred(bool), position,
+                link_token_hash(null), link_created_at(null), link_last_used_at(null),
+                                                       ← one live link per list, hashed, ≥128-bit
+                position, created_by_user_id, timestamps, deleted_at
+list_link_saves list_id, user_id, saved_at             ← signed-in openers keep it in "Shared with me"
+list_items      id, list_id, title(150), url(2048, null), notes(null),
+                image_path(null), price_minor(null), currency(3, null), price_seen_at(null),
+                site_name(null), quantity(default 1), starred(bool), position,
                 status(wanted|received), received_at(null),
                 fetch_status(none|pending|ok|blocked|failed), fetched_at(null),
                 created_by_user_id, timestamps, deleted_at
-wish_claims     id, wish_item_id, quantity(default 1),
-                claimer_user_id(null), claimer_name(60, null),   ← name only for share-link claims
-                release_token_hash(null),                        ← lets a link claimer undo
-                note(null),                                      ← private to the claimer
-                bought_at(null), released_at(null), created_at
+list_claims     id, list_item_id, quantity(default 1),
+                claimer_user_id(null), claimer_name(60, null), release_token_hash(null),
+                note(null), bought_at(null), released_at(null), created_at
 ```
 
 Notes:
 
-- **Owner morph, as chore lists.** Extract the shared parts of `ChoreList` (`scopeVisibleTo`, `membershipOf`, `viewableBy`, `editableBy`, the move-to-crew flow) into an `OwnedByUserOrCrew` trait. Shipshape and wish lists then share one code path (brainstorm §5.4). Shipshape's behaviour doesn't change, and its tests must still pass untouched.
-- **Whose surprise (`wisher_user_id`):**
-  - A user-owned list's wisher is always its owner.
-  - On a crew-owned list it's optional. "Sam's birthday list" in the household crew has wisher = Sam, so Sam doesn't see claims but the rest of the crew does.
-  - A joint list ("Living room") or a passenger child's list has no wisher, so everyone who can see the list sees claims. Parents coordinating a child's presents is the main use.
-- **Claims are hidden by one query path.** A `WishItem::claimsVisibleTo(User|null $viewer)` method returns nothing when the viewer is the wisher, or when there's no wisher and the list is someone else's private list. Every response goes through it: Inertia props, MCP output, emails, the dashboard and the share-link page. Nothing else is allowed to read `wish_claims` directly; a Larastan rule or a test enforces that (§13).
-- **Prices** are stored as integer minor units plus an ISO currency, with `price_seen_at` so the page can say "£45 when added, 3 Mar". Prices are never presented as live.
-- **Images** are downloaded and stored locally. Remote images are never hotlinked: the current CSP's `img-src 'self' data:` would block them, and hotlinking would tell shops which of our users are viewing. This depends on the uploads groundwork (brainstorm §5.1), and this feature can deliver the first slice of it: private storage plus a same-origin route.
-- **Soft deletes** everywhere, with undo, as Shipshape has. Deleting a list doesn't delete claims; it hides them (§6).
-- `quantity` covers "4 dining chairs": several people can claim part of it, and the item shows "2 of 4 claimed" to people who are allowed to see claims.
+- **Owner morph, as chore lists.** Extract `ChoreList`'s ownership logic into an `OwnedByUserOrCrew` trait so Shipshape and lists share one code path (brainstorm §5.4). Shipshape's tests stay untouched.
+- **Who `wisher_user_id` is:**
+  - Your own wish list: you.
+  - A crew list "Sam's birthday": Sam, so the rest of the crew sees the claims.
+  - Ideas lists, room lists and crew-needs lists: nobody, so everyone who can see the list sees claims.
+- **Claims are only ever read through `ListItem::claimsVisibleTo(?User)`**, which is the one place that applies the surprise rules (§6). A test fails if anything else reads `list_claims` directly.
+- **The link token is on the list row**, not in its own table, because there's only ever one live link. Regenerating it invalidates the old link and clears `list_link_saves`, so everyone the link was given to loses access at once.
+- **A future `tasks` type** adds `done_at` and `done_by_user_id` to `list_items` in its own migration. Nothing in v1 assumes it.
+- Prices, locally stored images, soft deletes and quantities work as in the round-1 plan.
 
-## 5. Sharing & permissions
+## 5. Who sees what
 
-There are two separate questions, the same split as SPEC §7:
+There are two separate questions, the same split as SPEC §7.
 
-| Question | Answer |
-|---|---|
-| Who **owns and edits** the list? | Owner morph: you, or a crew (everyone aboard, or captains only, via the `editors` switch). Same as chore lists. |
-| Who **sees it to buy from it**? | `audience`: **owners** (default) or **circle** = everyone you share your calendar with (any accepted level, Tagged only included). Plus an optional **share link**. |
+**Who owns and edits:** you (just you), or a crew (everyone aboard, or captains only).
 
-- **Why "circle" reuses calendar shares:** gift-givers are exactly the people who don't co-own your list, so owner morph alone can't express "my friends can see my birthday list". Calendar shares already mean "people I've let into my stuff" and are offered and accepted. This is the brainstorm's option (b) for trackers, applied here. It's a list-level setting, never a per-person pick list, so §7 "no per-item share lists" holds.
-- **Crew-owned lists** show to the crew, plus the share link, and not to each crewmate's calendar-share circle. That would widen who sees the list without the other crewmates agreeing. (Question 4.)
-- **Claiming is responding, not editing** (§7). Anyone who can see a list can claim, including Crew under a captains-only switch, and Tagged-only friends.
-- **Passengers:** they can't sign in, so they can't claim. A passenger's list (wisher = none) is edited by the crew. Showing it on their pass is later, and the pass would never show claims.
-- **Share link:**
-  - It's a no-account page showing the list.
-  - The viewer claims by typing a name and gets a cookie, plus an undo link shown once, to release the claim.
-  - Claims show there as **"Taken"** with no names. Names are only shown to signed-in viewers.
-  - The owner can create, copy, revoke and regenerate the link, and sees when it was last used.
-  - It's rate-limited per IP and per link. `noindex`, `Referrer-Policy: no-referrer`.
-  - Honest limit: a wisher who opens their own link in a private window sees what's taken, as on every other app. The page says so to the owner.
-- **AI connections:** "Allow in AI connections" on shares and crews (§12) applies. "Ideas for Sue" lists only ever go to the owner's own connections.
+**Who else sees it** is the list's `visibility`:
+
+| | Personal list | Crew list | Ideas for a person |
+|---|---|---|---|
+| **Private** | just you | just the crew | just you (default) |
+| **Link only** | anyone you send the link to; not listed anywhere | anyone with the link | allowed: siblings coordinating Mum's present |
+| **Public** | listed under you for **everyone connected to you**, and the link opens for anyone | listed on the crew for members, and the link opens for anyone (donations) | **not allowed**: it's about someone who didn't agree to it |
+
+- **"Connected to you"**, for personal public lists, means three groups:
+  1. Accounts that have you linked in their People (a link only happens by consent, §6).
+  2. Your crewmates, in any crew.
+  3. People you share your calendar with.
+
+  They see your public lists **on your entry on their person page and on the crew page**. That's what the owner described: "if someone in your People has an account and a public list, show it there", and "the same for crewmates".
+- **No Offing-wide directory, ever.** "Public" doesn't mean a guessable `/charlie` page or anything search engines index. A public URL like that would let anyone check who's on Offing, which §7 rules out. Every public or link-only list opens at an unguessable `/l/{token}` with `noindex` set. The only difference between public and link-only is whether the list is *listed* for your connections.
+- **Link only covers Secret Santa and friends groups.** You choose who gets access by who you send the link to. A signed-in person who opens it can "save" it, after which it shows under your name on their person page for them. To cut everyone off, regenerate the link. There's no per-person allow list (§7, "no per-item share lists"). If you want access tied to named accounts, make the list a crew's: a "Secret Santa 2026" crew.
+- **Claiming is responding, not editing** (§7). Anyone who can see a list with claiming on can claim. Without an account, they claim by name (round-1 Q11).
+- **Passengers:** can't claim, and can't see lists for now.
+- **AI connections:** the "Allow in AI connections" setting applies. Ideas lists only ever go to the owner's own connections.
+- **Changes are audited:** moving a list to a crew (as chore lists do), changing visibility, and creating, regenerating or revoking a link.
 
 ## 6. Keeping the surprise
 
@@ -212,11 +248,11 @@ The aim is few, broad tools, all annotated with `title` and `readOnlyHint`/`dest
 | Tool | Level | Notes |
 |---|---|---|
 | `get_briefing` (extended) | read | Your lists (names, ids, item counts) and lists shown to you, by person. No claims, no items. |
-| `find` (extended) | read | `wish_list_id` or a person returns the items. Claims follow the same `claimsVisibleTo` rule, so your own connection never sees claims on your own list. "Ideas for Sue" lists go only to the owner's connections. Fetched page text is labelled as untrusted. |
-| `save_wish_item` | write-new (add) / edit (change, remove, got it) | "Add this to my birthday list." Takes a URL and/or title; uses the same unfurler, so Claude can't fetch anything the app couldn't. `destructiveHint`. |
-| `claim_wish_item` | write-new | Claim or release on a list shown to you. Refused on lists you're the wisher of. `destructiveHint` (it changes what other people see). |
+| `find` (extended) | read | `list_id` or a person returns the items. Claims follow the same `claimsVisibleTo` rule, so your own connection never sees claims on your own list. "Ideas for Sue" lists go only to the owner's connections. Fetched page text is labelled as untrusted. |
+| `save_list_item` | write-new (add) / edit (change, remove, got it) | "Add this to my birthday list." Takes a URL and/or title; uses the same unfurler, so Claude can't fetch anything the app couldn't. `destructiveHint`. |
+| `claim_list_item` | write-new | Claim or release on a list shown to you. Refused on lists you're the wisher of. `destructiveHint` (it changes what other people see). |
 
-Server instructions add: a wish list is things to get, not things to do, so don't add tasks to it, and never tell a user what's been claimed on their own list. MCP prompts get "Gift ideas for someone's birthday", which combines the briefing's birthdays with their lists.
+Server instructions add: an items list holds things to get, not things to do, so don't add tasks to it, and never tell a user what's been claimed on their own list. MCP prompts get "Gift ideas for someone's birthday", which combines the briefing's birthdays with their lists.
 
 ## 11. Dashboard and board hooks
 
@@ -225,36 +261,36 @@ Server instructions add: a wish list is things to get, not things to do, so don'
   - Your claims not yet marked bought.
   - Your starred items.
   - It never counts claims on your own lists.
-- **Board tile:** boards will have `board_tiles(kind=wish_list, ref_id)`, so a board points at a list and the list knows nothing about boards. A list can be on several boards, and deleting a board leaves the list alone. Nothing is built for this now beyond keeping list pages embeddable as a component.
+- **Board tile:** boards will have `board_tiles(kind=list, ref_id)`, so a board points at a list and the list knows nothing about boards. A list can be on several boards, and deleting a board leaves the list alone. Nothing is built for this now beyond keeping list pages embeddable as a component.
 
 ## 12. Privacy, GDPR and audit
 
-- **Third-party data:** "Ideas for Sue" lists and link claimers' names are data about people who may never have signed up (§22). Ideas lists are owner-only and never appear in shares, feeds, crews or other people's connections. Claimer names are kept minimal (name only, no email) and are deleted with the list.
+- **Third-party data:** "Ideas for Sue" lists and link claimers' names are data about people who may never have signed up (§22). Ideas lists are private by default, can go out by link only when the owner chooses (siblings coordinating a present), are never public, and never reach other people's AI connections. Claimer names are kept minimal (name only, no email) and are deleted with the list.
 - **Account deletion:** your lists and their stored images are deleted. Your claims on other people's lists are kept but anonymised to "Someone", so the item doesn't suddenly look free and get bought twice.
 - **Data export** includes your lists and items, and your claims; never claims on your own lists unless spoilers are revealed.
 - **Viewer privacy:** images are served from our own origin, so shops never see who's viewing. No referrer goes out when an item link is opened.
 - **Audit (`AuditLog::record`)** for everything about sharing:
-  - `wish_list.created`, `.deleted`, `.restored`
+  - `list.created`, `.deleted`, `.restored`
   - `.moved` (owner change), `.editors_changed`, `.audience_changed`
   - `.spoilers_revealed`
-  - `wish_list_link.created`, `.revoked`, `.claim` (with IP)
-  - `wish_claim.created`, `.released`
+  - `list_link.created`, `.revoked`, `.claim` (with IP)
+  - `list_claim.created`, `.released`
   - `unfurl.blocked`
 
   Item edits aren't audited, on the same reasoning as chore ticks: content, not sharing. The audit log is admin-only, so claim entries don't leak to the wisher.
 
 ## 13. Build order (PR-sized, each dark behind the flag)
 
-Flag: **`wish-lists`** (`App\Features\WishLists`, `Rollout::Admins`), listed in `Features`. The unfurler has no flag of its own: nothing calls it until wish lists do.
+Flag: **`lists`** (`App\Features\Lists`, `Rollout::Admins`), listed in `Features`. The unfurler has no flag of its own: nothing calls it until lists do. The tasks type, if it's ever approved, gets its own `task-lists` flag plus the instance and user switches (§2).
 
-0. **Spec PR:** new SPEC §27, the §1 wording (§2 above), §6 tables, §23 updates (gift claiming → §27; `gift_links` superseded). Docs only.
+0. **Spec PR:** new SPEC §27, the §1 wording (§2 above, softening "permanent non-goal", with the matching CLAUDE.md hard-rule edit), §6 tables, §23 updates (gift claiming → §27; `gift_links` superseded; shared generic lists → "items" type approved). Docs only.
 1. **Unfurler groundwork:** `App\Support\Links\SafeFetcher` (with a `Resolver` interface for tests), `PageMetadata` parser, `ImageStore` (GD re-encode, private disk, same-origin route), `offing:unfurl-probe`. Run the probe on staging and fill in the §9 table.
 2. **`OwnedByUserOrCrew` trait** extracted from `ChoreList`, with no behaviour change; Shipshape tests untouched and green.
-3. **Wish lists core (private):** lists and items CRUD, add-by-link with a live preview, Received, totals, soft delete and undo, bulk paste with Amazon slug titles.
-4. **Sharing and claims:** crew-owned lists, editors switch, `wisher_user_id`, audience=circle, lists on person pages, `claimsVisibleTo`, My claims, change/removal notices, spoilers reveal.
-5. **Share links:** token page, name claims plus undo, revoke/regenerate, rate limits, `noindex`.
-6. **Ideas for a person** (`for_person_id`) on the person page; dashboard section.
-7. **MCP:** briefing/find extensions, `save_wish_item`, `claim_wish_item`, instructions and prompt.
+3. **Lists core (private, personal):** `type=items`, presets, lists and items CRUD, add-by-link with a live preview, Received, totals, soft delete and undo, bulk paste with Amazon slug titles.
+4. **Crew lists and claims:** crew-owned lists, editors switch, `claiming`, `wisher_user_id`, `claimsVisibleTo`, My claims, change/removal notices, spoilers reveal.
+5. **Link only and public:** the `/l/{token}` page, name claims plus undo, regenerate/revoke, saves into "Shared with me", rate limits, `noindex`. Public lists listed for connections on person pages (linked People) and crew pages.
+6. **Ideas for a person** (`for_person_id`; private or link only, never public) on the person page; dashboard section.
+7. **MCP:** briefing/find extensions, `save_list_item`, `claim_list_item`, instructions and prompt.
 8. **Guide page** (`docs/guide/`), then promote the flag to Beta.
 
 Later: board tile (with boards), "Refresh details", desktop bookmarklet and iOS Shortcut, past-gifts log.
@@ -272,15 +308,17 @@ Later: board tile (with boards), "Refresh details", desktop bookmarklet and iOS 
 - **Image tests:** EXIF stripped, SVG refused, polyglot re-encoded, oversized refused.
 - **Spoiler-leak suite:** for the wisher, render every page, Inertia prop set, MCP tool result, email and dashboard response, and assert that no claimer name, claim count or claim status appears anywhere in the payload (a helper scans the whole response). Includes the edge cases from §6: delete, got-it and edit of a claimed item; error messages; `updated_at`.
 - **Permissions matrix:**
-  - Owner, crew under each editors setting, captain, circle at each share level, non-shared user, link viewer and passenger.
+  - Owner, crew under each editors setting, captain, each kind of connection (linked person, crewmate, calendar share), an unconnected user, a link viewer before and after regeneration, and a passenger.
+  - Each visibility (private, link, public) on personal, crew and ideas lists, with public refused on ideas lists.
   - Actions: view, edit, claim, release, reveal spoilers.
-  - "Ideas for Sue" is invisible to everyone else, including the owner's partner and AI connections on shares.
+  - A private "Ideas for Sue" list is invisible to everyone else, including the owner's partner and AI connections on shares.
 - **Account deletion:** lists and images gone; claims anonymised.
 - **Real flow (CLAUDE.md):** boot the app, add an item by pasting a real link (allowed host in the probe), share it with a second user, claim it, and confirm in Playwright that the wisher's page is unchanged. Open the share link logged out and claim by name.
 
 ## 15. Risks
 
-- **Scope creep into generic lists:** "can I put 'buy milk' on it?" Mitigation: the §2 test, written into SPEC, no checkbox UI, and no dates.
+- **Task creep through the items type:** "can I put 'buy milk' on it?" Mitigation: the type is fixed when the list is made, items have no checkbox or dates, and tasks wait for their own decision behind three off switches (§2).
+- **Public lists leaking more than intended:** connections now include every crewmate, so the D&D group sees your public birthday list. Mitigation: the visibility picker spells out who that is ("Your crews and the people you've connected with"), and link only stays a clear option.
 - **Spoiler leaks through side channels:** counts, ordering, timestamps, error messages, emails, AI output. Mitigation: a single read path plus the leak suite.
 - **Auto-fill feels broken:** Amazon is the shop people use most and it will mostly fail. Set the expectation in copy ("Amazon doesn't share details with us. Add a picture if you like.").
 - **SSRF:** our biggest new attack surface. Mitigation: the design in §9, tests, and a security review on PR 1.
@@ -293,23 +331,20 @@ Later: board tile (with boards), "Refresh details", desktop bookmarklet and iOS 
 
 ## Questions for the owner
 
-Reply with something like "yes to all except 3 and 7". Each question has my recommended answer.
+**Round 1 (answered 10 Dec): yes to all.** Q3 and Q4 are superseded by §5, and Q1 and Q15 are reworded (Q1 → round-2 Q2, Q15 → round-2 Q10). The rest stand: link optional (Q2), sync fetch (Q6), no Amazon import (Q7), no price tracking (Q8), our own SSRF guard (Q9), drop `gift_links` (Q10), name-only link claims (Q11), manual spoiler reveal (Q12), no affiliate links (Q13), start the groundwork early (Q14).
 
-1. **Wording:** add the §2 boundary ("an item is a thing, never an action; shopping and packing lists stay unapproved") to SPEC §1? *Recommended: yes.*
-2. **Item without a link:** allow title-only items ("a nice candle, any brand")? *Recommended: yes. A title or a link is required, not always a link.*
-3. **Showing lists to givers:** `audience = owners | circle`, where circle = everyone you share your calendar with (any level), plus an optional share link. No per-person pickers. *Recommended: yes.*
-4. **Crew-owned lists:** visible to the crew (plus share link) only, and **not** to each crewmate's calendar-share circle? *Recommended: yes.*
-5. **Whose surprise:** user lists hide claims from the owner; crew lists can name one crewmate as the wisher; joint and passenger lists show claims to everyone aboard. *Recommended: yes.*
-6. **Fetching:** fetch the page synchronously on paste (6 s cap); queue images and bulk paste. *Recommended: yes, rather than queuing everything (up to a minute's wait).*
-7. **Amazon import:** no-go; ship bulk paste plus Amazon titles from the URL slug instead. *Recommended: yes.*
-8. **Price tracking:** not in v1, nor planned; show "price when added" and add a manual "Refresh details" later. *Recommended: yes.*
-9. **SSRF guard:** write our own (about 150 lines, fully tested) rather than add a package. *Recommended: yes, with `craftcms/url-validator` as the fallback.*
-10. **`gift_links`:** drop the planned column and use owner-only "Ideas for <person>" wish lists instead. *Recommended: yes.*
-11. **Share-link claims:** name only, no email; claims show as "Taken" without names on the link page. *Recommended: yes.*
-12. **Spoilers:** the wisher can reveal claims per list (typed-confirm, permanent, audited); no automatic reveal after a birthday. *Recommended: yes, and add auto-reveal later if missed.*
-13. **Affiliate links:** none in wish lists, ever, including on items users add. If gift *suggestions* ever carry them (principle 8), they get an "Ad" label next to each link and stay off by default on self-hosted instances. *Recommended: yes.*
-14. **Order:** wish lists follow trips in the brainstorm's v2 order, but PR 1 (unfurler) and PR 2 (owner trait) could start any time, since boards need the unfurler too. *Recommended: yes, start them early.*
-15. **Flag name:** `wish-lists`, one flag covering everything above. *Recommended: yes.*
+**Round 2.** Reply with something like "yes to all except 4". Each question has my recommended answer.
+
+1. **Generic engine:** build one list engine where every list has a fixed **type**. v1 ships only `items` (wish lists, room and project lists, house dream goals, crew donations), with presets filling in the settings. *Recommended: yes.*
+2. **Tasks:** don't build them now. In the spec PR, soften "permanent non-goal" to "not built; a possible future list type behind its own switch". If it's ever built: a separate `tasks` type, no due times, priorities or subtasks, and recurring things stay in Shipshape. *Recommended: yes.*
+3. **Turning tasks off:** three switches — an instance setting (self-hosters can remove tasks entirely), its own `task-lists` flag, and a per-user "Show task lists" setting. *Recommended: yes.*
+4. **Visibility:** each list is private, link only or public. Public means "listed for everyone connected to you, and the link opens for anyone". It's never a guessable `/name` page or search-indexed, so nobody can use it to check who's on Offing. *Recommended: yes.*
+5. **Who counts as connected:** accounts that have you linked in their People, your crewmates (in every crew), and people you share your calendar with. They see your public lists on your entry on their person page and on crew pages. *Recommended: yes.*
+6. **Link-only access:** you choose who by who you send the link to. Signed-in openers can save it, and regenerating the link cuts everyone off. No per-person allow lists; for named access, make a crew ("Secret Santa 2026"). *Recommended: yes.*
+7. **Ideas for a person:** private by default, link only allowed (siblings coordinating a present), **never public**. *Recommended: yes.*
+8. **Crew lists:** private to the crew, link only, or public. "Donations" means people claim items to give or bring; no money is ever taken through a list. *Recommended: yes.*
+9. **Changing type:** a list's type is fixed once it has items, so a wish list can't quietly become a to-do list. *Recommended: yes.*
+10. **Names:** the UI calls them "Lists" (a wish list is a preset); code uses `ItemList`/`ListItem`, because PHP reserves `list`; tables are `lists`/`list_items`/`list_claims`; the flag is `lists`. Or do you want a nautical name for the section? A "manifest" is a ship's cargo list, but it clashes with the PWA/Vite `manifest` in code. *Recommended: plain "Lists".*
 
 ---
 
