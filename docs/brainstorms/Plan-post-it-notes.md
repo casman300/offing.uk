@@ -1,6 +1,6 @@
 # Plan — handwritten post-it notes
 
-> **Draft, not approved.** This is a plan for the owner to review. Nothing here is a decision until the owner answers the questions at the end and the result becomes its own SPEC section (proposed **§27**), as Shipshape (§25) and Barometer (§26) did. No application code has been written.
+> **Approved 15 December 2026** — the owner said yes to all 21 recommendations below. The decisions now live in [SPEC §27](../SPEC.md#27-notes-handwritten-post-it-notes); this file is kept as the reasoning behind them.
 
 *10 December 2026. Follows [the boards/lists/journals brainstorm](Brainstorm-2026-12-boards-lists-journals.md) §3.4 (post-it notes), §3.8 (dashboard widgets) and §5.3 (sketch canvas).*
 

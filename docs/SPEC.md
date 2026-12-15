@@ -23,6 +23,8 @@ Non-goals for MVP: public signup, monetisation, public "book time with me" page,
 
 **One narrow carve-out: household chores (Shipshape, §25).** A chore is *recurring household upkeep* — it must repeat (daily/weekly/monthly/yearly), it belongs to a household that shares it, and it has no subtasks, priorities, projects or due times. One-offs are not chores, ever: "fix the shed door" is a task and stays out. The test for any future change is simple — if it only makes sense for something that happens once, it's task creep and the answer is no. Generic shared lists are **not** implied by this carve-out; they're a separate decision (§23 backlog).
 
+**Notes are messages, not reminders (§27).** A handwritten note can only be kept or dismissed — never done, ticked, due, scheduled, recurring or sent to yourself, and it can't be edited once left. Same test: if a change only makes sense for a note you have to act on, it's task creep and the answer is no.
+
 ---
 
 ## 2. Naming & branding
@@ -550,6 +552,8 @@ Diary layers (Spotify, fitness, past events — likely via nightly importers) ·
 - **Shipshape stats & fairer rotas** — who's done what this month, effort points, "whoever did least". Fun, not v1.
 - **Shared generic lists** (shopping and the like) — would reuse the same owner-by-user-or-crew sharing as chore lists. **Not approved**: it needs its own decision against the tasks non-goal (§1) before anything is built.
 
+**Notes** (flag `notes`, see §27) — handwritten post-it notes between crewmates; approved December 2026 from the boards/lists brainstorm and built ahead of its v2 slot, since it needs none of the v2 groundwork.
+
 **Ideas under consideration — not approved.** Raw brainstorms, checked against this spec, live in `docs/brainstorms/`. Latest: [boards, wish lists, notes, journals, trips & customisation](brainstorms/Brainstorm-2026-12-boards-lists-journals.md) (Dec 2026) — nothing in them is a decision until it gets its own section here.
 
 **Stretch goals (post-Phase 3, noted so the schema stays ready):**
@@ -664,3 +668,29 @@ Only the day and first rating are required (quick capture mid-anxiety); the time
    - Drained by `reminders:drain` alongside birthdays; admin Outbox shows it as "Barometer check-in" and nothing else.
 3. **Stats & look-back** (#37): average drop from first to second rating (the headline), weekly averages, weekday × time-of-day heatmap, later cross-referenced with the user's own calendar. Optional summary page on the PDF. v2 candidate: optional tags on coping actions/sensations ("deep breaths drops you 3 points on average").
 4. **Calendar marker** (#38, waits for a calendar view): a layer, never rows in `events` — days marked by peak rating, day view pins each reading.
+
+## 27. Notes (handwritten post-it notes)
+
+*Decided 15 December 2026 (all 21 recommendations in [the plan](brainstorms/Plan-post-it-notes.md) accepted). Flag `notes` (starts at `Admins`).*
+
+**What it is.** Leave a little note for someone in your crew: a drawing, a few typed words, or both, on coloured paper — "a post-it on the fridge, for when a paper note isn't handy". The UI says **Notes**; "Message in a bottle" is only for the empty state, toasts and guide.
+
+**The guard rail (also in §1).** A note is a message, never a reminder. It can be **kept** or **dismissed** and nothing else: no done state, no tick, no due date, no send-later, no recurrence, no notes to yourself, no edits once sent. Nothing aggregates into a pile — the sidebar shows a dot for unseen notes, never a count. The `notes` table deliberately has no date columns beyond `created_at`, and a test keeps it that way.
+
+**Who to whom.** Anyone with an account aboard a crew with you who also has the flag; checked when the note is sent, never afterwards. Up to 10 recipients, with an "Everyone in *crew*" shortcut that expands at send time; recipients see who else got it. No passengers (no account), no notes to yourself. Partner shares join as recipients when shares exist (Phase 1b); Full read and Tagged only never do. Notes aren't crew-owned — they're messages from a person to people — so they don't use the `owner` morph; crew membership only decides who you can send to.
+
+**Data.** `notes` (sender, `sketch`, `body` ≤ 280, `alt_text` ≤ 200 — all three encrypted at rest — `paper`, `via`, `created_at`), `note_recipients` (each recipient's own copy: `seen_at`, `kept_at`, `dismissed_at`, `hidden_at`, `reaction`), `note_mutes`, `users.note_alerts`. Notes are immutable.
+
+**Drawing.** Vector strokes on a fixed 1000 × 1000 grid, delta-encoded integers in JSON (a busy note is ~16 KB; most are a few KB). Ink (charcoal, blue, red, green), size (fine, medium, thick) and paper (lemon, rose, sky, mint, peach) are enum keys, never colours, and every ink passes WCAG AA on every paper in both modes. `App\Support\Notes\Sketch` refuses junk (non-integers, off-grid points, unknown keys) and caps (150 strokes, 6,000 points, 64 KB), then **re-writes the sketch canonically — the browser's bytes are never stored**. React draws strokes as SVG paths built from those integers: no markup stored or served, no `innerHTML`, nothing to sanitise, CSP-safe, no server-side rendering or thumbnails. Input is Pointer Events with `touch-action: none` on the paper only, coalesced events where available, and palm rejection by "once a pen is used, ignore finger touches". Smoothing is our own (streamlined samples, midpoint quadratic curves, constant width) — no perfect-freehand; pressure is stored so variable-width ink can come later as a render-only change.
+
+**Actions.** Keep, dismiss (10-second undo; restorable for 30 days), delete your copy, ♥ (the sender sees it), reply (a new note — no threads). The sender can delete for everyone at any time. **No read receipts.** Quiet **mute**: the muted sender isn't told and sees nothing different; their notes arrive hidden, never notify and are purged. Rate limits: 30 notes a day per sender, 10 an hour to any one recipient.
+
+**Alerts.** Push only — never email. An outbox row per recipient (`kind = note`, payload = the recipient copy's id only), drained by `reminders:drain`: "Sam left you a note." — the sender's first name, never content. Everything pending from one sender folds into one alert ("Sam left you 3 notes."), then nothing more from them for 10 minutes. Re-checked at send time (still unseen, not dismissed/hidden, flag and `note_alerts` on); given up after an hour. Off switch on the Notes page, audited. Push needs a device registered in Settings → Reminders.
+
+**Privacy & audit.** Visible only to the sender and recipients: never in crew views, ICS feeds, free/busy, `get_briefing`/`find`, admin screens or AI connections. Lookups go through the viewer's own copy or sender id, so any other id is a 404. Audited without content: `note.sent` (recipient ids, has sketch/body), `note.deleted_for_everyone`, `note.muted`/`unmuted`, `notes.alerts.enabled`/`disabled`. Keep, dismiss, ♥ and seen aren't audited (everyday use, like chore ticks).
+
+**Retention.** Kept and new notes stay until deleted. Dismissed and hidden copies are purged after 30 days (daily scheduler); a note goes once nobody has a copy. Deleting your account deletes the notes you left for everyone, and your copies of notes left for you. When the full data export (Phase 1b) lands, it includes received notes as SVG.
+
+**Connect Claude.** Nothing in v1. Later, a typed-only `leave_note` (write-new, `destructiveHint`, labelled "via Claude" on the note). Claude never reads notes, and the briefing never mentions them.
+
+**Later.** Stuck on a day or event once the calendar exists (recipients only, never a reminder); a Notes widget when the Dashboard becomes widgets; Partner shares as recipients; board tiles reusing the sketch component; variable-width ink.
