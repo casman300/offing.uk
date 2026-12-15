@@ -61,6 +61,7 @@ class User extends Authenticatable implements OAuthenticatable
      */
     protected $attributes = [
         'barometer_check_ins' => true,
+        'note_alerts' => true,
         'is_beta_tester' => false,
     ];
 
@@ -84,6 +85,7 @@ class User extends Authenticatable implements OAuthenticatable
             'email_verified_at' => 'datetime',
             'reminders_enabled_at' => 'datetime',
             'barometer_check_ins' => 'boolean',
+            'note_alerts' => 'boolean',
             'is_beta_tester' => 'boolean',
         ];
     }
@@ -177,6 +179,24 @@ class User extends Authenticatable implements OAuthenticatable
     public function barometerReadings(): HasMany
     {
         return $this->hasMany(BarometerReading::class);
+    }
+
+    /**
+     * Notes this user has received — their own copies (spec §27).
+     *
+     * @return HasMany<NoteRecipient, $this>
+     */
+    public function receivedNotes(): HasMany
+    {
+        return $this->hasMany(NoteRecipient::class, 'recipient_user_id');
+    }
+
+    /**
+     * @return HasMany<Note, $this>
+     */
+    public function sentNotes(): HasMany
+    {
+        return $this->hasMany(Note::class, 'sender_user_id');
     }
 
     public function remindersOn(): bool

@@ -31,6 +31,7 @@ export interface Features {
     connectClaude: boolean;
     barometer: boolean;
     signInDevices: boolean;
+    notes: boolean;
 }
 
 export interface Flash {
@@ -46,6 +47,8 @@ export interface SharedData {
     name: string;
     quote: { message: string; author: string };
     auth: Auth;
+    /** A new note waits that you haven't seen (spec §27). */
+    notesUnseen: boolean;
     features: Features;
     flash: Flash;
     [key: string]: unknown;

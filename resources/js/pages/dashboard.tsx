@@ -1,13 +1,15 @@
+import { ReceivedNoteCard, useDismiss, type ReceivedNote } from '@/components/notes/received-note';
 import { ChoreRow } from '@/components/shipshape/chore-row';
 import { LoggedToast } from '@/components/shipshape/logged-toast';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { type ChoreRow as Chore, type ListSummary } from '@/lib/shipshape';
 import barometer from '@/routes/barometer';
+import notesRoutes from '@/routes/notes';
 import people from '@/routes/people';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, Link, usePage } from '@inertiajs/react';
-import { Anchor, Cake, ChevronRight, Gauge } from 'lucide-react';
+import { Anchor, Cake, ChevronRight, Gauge, PenLine, StickyNote } from 'lucide-react';
 import { useMemo } from 'react';
 
 interface UpcomingBirthday {
@@ -33,6 +35,8 @@ interface Props {
     awaitingSecondRating: AwaitingReading[] | null;
     /** Crews you're aboard while Crews is still in preview for you. */
     crewsInPreview: string[];
+    /** Null while Notes is off for you (spec §27). */
+    notes: { new: ReceivedNote[]; canSend: boolean } | null;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Dashboard', href: '/dashboard' }];
@@ -46,11 +50,12 @@ const when = (days: number, date: string | null) => {
 };
 
 /** "In the offing" — today's and overdue chores, birthdays coming up, readings awaiting a second rating (spec §25, §26). */
-export default function Dashboard({ today, chores, lists, birthdays, awaitingSecondRating, crewsInPreview }: Props) {
+export default function Dashboard({ today, chores, lists, birthdays, awaitingSecondRating, crewsInPreview, notes }: Props) {
     const { auth, flash, errors } = usePage<SharedData & { errors: Record<string, string> }>().props;
     const byId = useMemo(() => Object.fromEntries(lists.map((list) => [list.id, list])), [lists]);
     const longDate = new Date(`${today}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-    const nothingOn = chores === null && birthdays === null && !awaitingSecondRating?.length;
+    const nothingOn = chores === null && birthdays === null && !awaitingSecondRating?.length && notes === null;
+    const { dismiss, toast } = useDismiss();
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -83,6 +88,40 @@ export default function Dashboard({ today, chores, lists, birthdays, awaitingSec
                 )}
 
                 <LoggedToast />
+
+                {notes !== null && (notes.new.length > 0 || notes.canSend) && (
+                    <section aria-labelledby="dash-notes" className="space-y-3">
+                        <div className="flex items-center justify-between">
+                            <h2 id="dash-notes" className="flex items-center gap-2 text-xs font-bold tracking-wider uppercase">
+                                <StickyNote className="size-4" aria-hidden /> Notes
+                            </h2>
+                            <div className="flex items-center gap-4">
+                                {notes.canSend && (
+                                    <Link href={notesRoutes.create.url()} className="text-primary flex items-center gap-1 text-sm font-medium">
+                                        <PenLine className="size-4" aria-hidden /> Leave a note
+                                    </Link>
+                                )}
+                                <Link href={notesRoutes.index.url()} className="text-primary flex items-center text-sm font-medium">
+                                    All notes <ChevronRight className="size-4" aria-hidden />
+                                </Link>
+                            </div>
+                        </div>
+                        {notes.new.length === 0 ? (
+                            <p className="text-muted-foreground bg-card rounded-xl border p-4 text-sm">
+                                No messages in a bottle.{' '}
+                                <Link href={notesRoutes.create.url()} className="text-primary font-medium">
+                                    Leave one?
+                                </Link>
+                            </p>
+                        ) : (
+                            <ul aria-label="New notes" className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3">
+                                {notes.new.map((note) => (
+                                    <ReceivedNoteCard key={note.id} note={note} onDismiss={dismiss} />
+                                ))}
+                            </ul>
+                        )}
+                    </section>
+                )}
 
                 {!!awaitingSecondRating?.length && (
                     <section aria-labelledby="dash-barometer" className="space-y-2">
@@ -176,6 +215,7 @@ export default function Dashboard({ today, chores, lists, birthdays, awaitingSec
                     </div>
                 )}
             </div>
+            {toast}
         </AppLayout>
     );
 }

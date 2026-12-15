@@ -6,6 +6,7 @@ use App\Features\Barometer;
 use App\Features\BirthdayEngine;
 use App\Features\ConnectClaude;
 use App\Features\Crews;
+use App\Features\Notes;
 use App\Features\Reminders;
 use App\Features\Shipshape;
 use App\Features\SignInDevices;
@@ -64,7 +65,11 @@ class HandleInertiaRequests extends Middleware
                 'connectClaude' => $request->user() !== null && Feature::for($request->user())->active(ConnectClaude::class),
                 'barometer' => $request->user() !== null && Feature::for($request->user())->active(Barometer::class),
                 'signInDevices' => $request->user() !== null && Feature::for($request->user())->active(SignInDevices::class),
+                'notes' => $request->user() !== null && Feature::for($request->user())->active(Notes::class),
             ],
+            // The sidebar's new-note dot (spec §27): unseen, never a count that grows into a to-do pile.
+            'notesUnseen' => fn () => $request->user() !== null && Feature::for($request->user())->active(Notes::class)
+                && $request->user()->receivedNotes()->fresh()->whereNull('seen_at')->exists(),
             'flash' => fn () => [
                 'status' => $request->session()->get('status'),
                 'deleted' => $request->session()->get('deleted'),

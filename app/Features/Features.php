@@ -26,6 +26,7 @@ final class Features
             ConnectClaude::class,
             Barometer::class,
             SignInDevices::class,
+            Notes::class,
         ];
     }
 

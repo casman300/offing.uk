@@ -3,6 +3,7 @@
 use App\Models\ContactImport;
 use App\Models\Crew;
 use App\Support\ConnectClaude\Connections;
+use App\Support\Notes\Retention;
 use App\Support\Users\CreateUser;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -50,6 +51,9 @@ Schedule::command('model:prune', ['--model' => [ContactImport::class, Crew::clas
 // approved, and expired or revoked tokens.
 Schedule::call(fn () => Connections::pruneAbandonedClients())->hourly()->name('connect-claude-prune')->withoutOverlapping();
 Schedule::command('passport:purge')->daily()->withoutOverlapping();
+
+// Notes (spec §27): dismissed and hidden copies go for good after 30 days.
+Schedule::call(fn () => Retention::prune(now()->toImmutable()))->daily()->name('notes-prune')->withoutOverlapping();
 
 // Birthday reminders (spec §11, #17): the scanner queues reminders once
 // they're due; the drainer sends them, and Barometer check-ins (#36) too.

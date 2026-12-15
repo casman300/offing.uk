@@ -116,6 +116,16 @@
     --sidebar-accent-foreground: hsl(199, 62%, 20%);
     --sidebar-border: hsl(0, 0%, 91%);
     --sidebar-ring: hsl(199, 62%, 45%);
+    /* Notes (spec §27): paper and ink. Every ink passes WCAG AA (4.5:1) on every paper, in both modes. */
+    --paper-lemon: hsl(52, 95%, 82%);
+    --paper-rose: hsl(345, 85%, 88%);
+    --paper-sky: hsl(200, 85%, 86%);
+    --paper-mint: hsl(150, 55%, 84%);
+    --paper-peach: hsl(28, 95%, 85%);
+    --ink-charcoal: hsl(220, 15%, 15%);
+    --ink-blue: hsl(220, 80%, 32%);
+    --ink-red: hsl(355, 75%, 36%);
+    --ink-green: hsl(150, 70%, 20%);
 }
 
 .dark {
@@ -151,6 +161,15 @@
     --sidebar-accent-foreground: hsl(190, 50%, 85%);
     --sidebar-border: hsl(0, 0%, 15.9%);
     --sidebar-ring: hsl(190, 55%, 55%);
+    --paper-lemon: hsl(50, 35%, 24%);
+    --paper-rose: hsl(345, 30%, 26%);
+    --paper-sky: hsl(205, 35%, 24%);
+    --paper-mint: hsl(155, 28%, 22%);
+    --paper-peach: hsl(25, 35%, 24%);
+    --ink-charcoal: hsl(40, 20%, 94%);
+    --ink-blue: hsl(205, 90%, 80%);
+    --ink-red: hsl(355, 90%, 82%);
+    --ink-green: hsl(140, 60%, 78%);
 }
 
 @layer base {

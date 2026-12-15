@@ -5,11 +5,15 @@ namespace App\Http\Controllers;
 use App\Features\Barometer;
 use App\Features\BirthdayEngine;
 use App\Features\Crews;
+use App\Features\Notes;
 use App\Features\Shipshape;
+use App\Http\Controllers\Notes\NoteController;
 use App\Models\BarometerReading;
 use App\Models\ChoreList;
 use App\Models\User;
 use App\Support\Briefing;
+use App\Support\Notes\Crewmates;
+use App\Support\Notes\NoteView;
 use App\Support\Shipshape\Board;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -21,7 +25,8 @@ use Laravel\Pennant\Feature;
  * "In the offing" (spec §25): the one place everything comes together —
  * today's and overdue chores (tickable right here) and birthdays coming up,
  * a nudge for today's Barometer readings still missing their second rating,
- * later events too. Each part only appears if its feature is on for you.
+ * new notes from crewmates (spec §27), later events too. Each part only
+ * appears if its feature is on for you.
  */
 class DashboardController extends Controller
 {
@@ -45,7 +50,21 @@ class DashboardController extends Controller
             ? Briefing::birthdays($user, $today, self::BIRTHDAY_DAYS)
             : null;
 
+        $notes = null;
+
+        if ($features->active(Notes::class)) {
+            $notes = [
+                'new' => NoteView::received(
+                    $user->receivedNotes()->fresh()->with(['note.sender:id,name', 'note.recipients.recipient:id,name'])->latest('id')->limit(12)->get(),
+                    $user,
+                ),
+                'canSend' => Crewmates::for($user)->isNotEmpty(),
+            ];
+            NoteController::markSeen($user);
+        }
+
         return Inertia::render('dashboard', [
+            'notes' => $notes,
             'today' => $today->toDateString(),
             'chores' => $chores,
             'lists' => $lists->map(fn (ChoreList $list) => Board::listSummary($list, $user))->values(),
